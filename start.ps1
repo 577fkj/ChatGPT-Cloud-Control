@@ -1,4 +1,4 @@
-param([int]$Port = 8080, [int]$TlsPort = 8443)
+param([int]$Port = 8080, [int]$TlsPort = 443)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'

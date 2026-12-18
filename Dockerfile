@@ -27,7 +27,7 @@ COPY --from=admin-build /build/admin/dist/ ./admin/dist/
 
 USER ab
 VOLUME ["/data"]
-EXPOSE 8080 8443
+EXPOSE 8080 443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3).close()"]
-CMD ["python", "-m", "server", "--host", "0.0.0.0", "--port", "8080", "--tls-port", "8443", "--data-dir", "/data"]
+CMD ["python", "-m", "server", "--host", "0.0.0.0", "--port", "8080", "--tls-port", "443", "--data-dir", "/data"]

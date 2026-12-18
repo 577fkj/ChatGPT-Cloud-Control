@@ -9,7 +9,7 @@ services:
     restart: unless-stopped
     ports:
       - "${ADMIN_BIND_ADDRESS:-127.0.0.1}:${ADMIN_PORT:-8080}:8080"
-      - "${TLS_BIND_ADDRESS:-0.0.0.0}:${TLS_PORT:-443}:8443"
+      - "${TLS_BIND_ADDRESS:-0.0.0.0}:${TLS_PORT:-443}:443"
     volumes:
       - ab-data:/data
     read_only: true
@@ -17,6 +17,8 @@ services:
       - /tmp
     cap_drop:
       - ALL
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "443"
     security_opt:
       - no-new-privileges:true
 

@@ -51,15 +51,36 @@ def login(base, name, password=None):
     return json.loads(request(base, "/login", {"username": "admin", "password": password}))["data"]["accessToken"]
 
 
+def check_direct_https(name):
+    networks = json.loads(docker("inspect", "--format", "{{json .NetworkSettings.Networks}}", name))
+    container_ip = next(network["IPAddress"] for network in networks.values() if network["IPAddress"])
+    docker("exec", name, "python", "-c", r"""
+import http.client
+import socket
+import ssl
+import sys
+
+context = ssl.create_default_context(cafile='/data/certificates/ca.crt')
+with socket.create_connection((sys.argv[1], 443), timeout=10) as connection:
+    with context.wrap_socket(connection, server_hostname='ab.chatgpt.com') as tls:
+        tls.sendall(b'GET /health HTTP/1.1\r\nHost: ab.chatgpt.com\r\nConnection: close\r\n\r\n')
+        response = http.client.HTTPResponse(tls)
+        response.begin()
+        assert response.status == 200
+        response.read()
+""", container_ip)
+
+
 def run(image):
     name = "ab-check-" + uuid.uuid4().hex[:12]
     volume = name + "-data"
     docker("volume", "create", volume)
 
-    def start():
+    def start(explicit_low_ports=False):
+        sysctls = ["--sysctl", "net.ipv4.ip_unprivileged_port_start=443"] if explicit_low_ports else []
         docker("run", "--detach", "--name", name, "--read-only", "--tmpfs", "/tmp",
                "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
-               "--publish", "127.0.0.1::8080", "--publish", "127.0.0.1::8443",
+               "--publish", "127.0.0.1::8080", "--publish", "127.0.0.1::443", *sysctls,
                "--volume", volume + ":/data", image)
         base = address(name, 8080)
         wait_ready(base)
@@ -81,7 +102,7 @@ def run(image):
 
         ca = request(base, "/ca.crt")
         context = ssl.create_default_context(cadata=ca.decode())
-        host, port = docker("port", name, "8443/tcp").splitlines()[0].rsplit(":", 1)
+        host, port = docker("port", name, "443/tcp").splitlines()[0].rsplit(":", 1)
         with socket.create_connection((host, int(port)), timeout=10) as connection:
             with context.wrap_socket(connection, server_hostname="ab.chatgpt.com") as tls:
                 tls.sendall(b"GET /health HTTP/1.1\r\nHost: ab.chatgpt.com\r\nConnection: close\r\n\r\n")
@@ -89,6 +110,7 @@ def run(image):
                 response.begin()
                 assert response.status == 200
                 response.read()
+        check_direct_https(name)
 
         token = login(base, name)
         defaults = json.loads(request(base, "/api/config", token=token))
@@ -133,7 +155,8 @@ def run(image):
         token = login(base, name, new_password)
 
         docker("rm", "--force", name)
-        base = start()
+        base = start(explicit_low_ports=True)
+        check_direct_https(name)
         assert request(base, "/ca.crt") == ca
         token = login(base, name)
         assert stored_password(name) == new_password

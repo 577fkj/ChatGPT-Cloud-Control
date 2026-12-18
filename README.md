@@ -22,7 +22,7 @@ docker compose logs app
 
 本地构建：`docker compose up -d --build`。
 
-后台端口为 `8080`，HTTPS 端口为 `443`；可通过 `.env.example` 修改。SQLite 和证书保存在 `ab-data` 数据卷中。
+容器内监听 `0.0.0.0:8080` 和 `0.0.0.0:443`；宿主机映射端口可通过 `.env.example` 修改。分配独立局域网 IP 后，后台访问该 IP 的 `8080`，客户端访问 `443`。SQLite 和证书保存在 `ab-data` 数据卷中。
 
 ## 客户端
 
