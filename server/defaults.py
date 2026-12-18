@@ -74,7 +74,8 @@ def generate_config(catalog, values, analysis=None):
         if name and name != rule_id:
             config[section].setdefault(name, {**copy.deepcopy(row), "name": name})
     config.update(time=int(time.time() * 1000), has_updates=True, hash_used="djb2", param_stores={},
-                  sdkParams={}, evaluated_keys={}, live_entity_names={section: list(config[section]) for section in SECTIONS})
+                  sdkParams={}, evaluated_keys={}, live_entity_names={
+                      **{section: list(config[section]) for section in SECTIONS}, "experiments": []})
     return validate_config(config)
 
 

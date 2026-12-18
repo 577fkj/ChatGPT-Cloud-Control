@@ -53,6 +53,14 @@ def validate_config(value: object) -> dict:
                 raise ValueError(f"功能开关必须为布尔值：{key}")
             if section != "feature_gates" and not isinstance(row["value"], dict):
                 raise ValueError(f"配置值必须为对象：{key}")
+    names = value.get("live_entity_names")
+    if names is not None:
+        if not isinstance(names, dict):
+            raise ValueError("live_entity_names 必须为对象")
+        for section in (*SECTIONS, "experiments"):
+            rows = names.setdefault(section, [])
+            if not isinstance(rows, list) or any(not isinstance(name, str) for name in rows):
+                raise ValueError(f"live_entity_names.{section} 必须为字符串数组")
     return value
 
 
@@ -161,7 +169,7 @@ def apply_overrides(config: dict, overrides: list[dict]) -> dict:
     result.pop("is_delta", None)
     if overrides:
         result.pop("full_checksum", None)
-    return result
+    return validate_config(result)
 
 
 def validate_override(config: dict, override: dict) -> None:
