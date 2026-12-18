@@ -5,6 +5,7 @@ import time
 import zlib
 from pathlib import Path
 
+from .behavior import apply_behavior_policy, behavior_value
 from .protocol import SECTIONS, validate_config
 
 NEGATIVE = re.compile(r"(?:^|[_\-. ])(?:disable|disabled|hide|hidden|block|blocked|deny|denied|skip)(?:$|[_\-. ])|kill.?switch", re.I)
@@ -25,12 +26,12 @@ def enabled_name(name):
 
 def enable_values(value, name=""):
     if type(value) is bool:
-        return enabled_name(name)
+        return behavior_value(name, enabled_name(name))
     if isinstance(value, dict):
         return {key: enable_values(item, key) for key, item in value.items()}
     if name == "min_app_server_version" and isinstance(value, str):
         return "0.0.0"
-    return copy.deepcopy(value)
+    return behavior_value(name, value)
 
 
 def generate_config(catalog, values, analysis=None):
@@ -42,7 +43,7 @@ def generate_config(catalog, values, analysis=None):
         name = info.get("name", "")
         if section == "feature_gates":
             names = [name, *info.get("featureKeys", [])]
-            value = all(enabled_name(item) for item in names)
+            value = info.get("defaultEnabled", all(enabled_name(item) for item in names))
         else:
             value = enable_values(values.get(section, {}).get(rule_id, {"enabled": True}))
             for field in info.get("parameters", []) + info.get("parameterReads", []):
@@ -76,7 +77,7 @@ def generate_config(catalog, values, analysis=None):
     config.update(time=int(time.time() * 1000), has_updates=True, hash_used="djb2", param_stores={},
                   sdkParams={}, evaluated_keys={}, live_entity_names={
                       **{section: list(config[section]) for section in SECTIONS}, "experiments": []})
-    return validate_config(config)
+    return validate_config(apply_behavior_policy(config))
 
 
 def load_defaults(catalog, analysis):

@@ -146,6 +146,7 @@ def enrich(client, static_path, catalog_path, semantics_path, observations_path,
                     function_sources.extend(observations["clientCalls"][name])
                 if row["confidence"] != "confirmed":
                     row["confidence"] = "source"
+                function_sources.extend(reviewed.get("source", []))
         rule_name = row.get("name")
         actual_calls = calls[identity] + (calls[section, rule_name] if rule_name else [])
         actual_reads = reads[identity] + (reads[section, rule_name] if rule_name else [])
@@ -183,7 +184,7 @@ def enrich(client, static_path, catalog_path, semantics_path, observations_path,
                 "description": row.get("description", ""), "confidence": row["confidence"], "featureKeys": row.get("featureKeys", []),
                 "source": copy.deepcopy(row.get("source", [])), "parameters": copy.deepcopy(row["parameters"])})
     catalog["rules"] = list(records.values())
-    catalog["version"] = "2026-12-19-client-4"
+    catalog["version"] = "2026-12-19-client-5"
     validate_catalog(catalog)
     known = set(records)
     outside = []

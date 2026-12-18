@@ -1,5 +1,7 @@
 import json
 
+from .behavior import behavior_description
+
 
 RULE_FIELDS = {
     "name": "云端规则标识。", "value": "规则生效的配置值。", "rule_id": "命中的云端规则或本地覆盖标识。",
@@ -43,7 +45,8 @@ def field_descriptions(document, info=None, response=False):
                         description = info.get("description") or info.get("title") or description
                 else:
                     parameter = current[1:] if current[0] == "value" else current
-                    description = supplied.get(tuple(parameter)) or (PARAMETERS.get(key, "") if current[0] == "value" else RULE_FIELDS.get(key, ""))
+                    fallback = PARAMETERS.get(key, "") or behavior_description(key) if current[0] == "value" else RULE_FIELDS.get(key, "")
+                    description = supplied.get(tuple(parameter)) or fallback
                 descriptions[json.dumps(current, ensure_ascii=False, separators=(",", ":"))] = description or "此字段的具体作用尚未解析。"
                 visit(item, current)
         elif isinstance(value, list):

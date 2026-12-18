@@ -4,20 +4,20 @@
   "filesScanned": 9859,
   "modulesAnalyzed": 13354,
   "coverage": {
-    "catalogRules": 4974,
-    "clientReferencedRules": 581,
+    "catalogRules": 4980,
+    "clientReferencedRules": 587,
     "clientCallSites": 1496,
     "clientRuleIdentifiers": 828,
-    "clientFunctionalRules": 110,
-    "namedRules": 14,
-    "functionalRules": 226,
+    "clientFunctionalRules": 122,
+    "namedRules": 18,
+    "functionalRules": 238,
     "parametersWithDescriptions": 842,
     "parametersWithFunctionalDescriptions": 547,
     "clientParameterReads": 359,
     "parametersWithClientDefaults": 324,
-    "namedRulesOutsideConfiguration": 48,
-    "functionalRulesOutsideConfiguration": 28,
-    "rulesOutsideConfiguration": 277
+    "namedRulesOutsideConfiguration": 44,
+    "functionalRulesOutsideConfiguration": 27,
+    "rulesOutsideConfiguration": 271
   },
   "rules": [
     {
@@ -612,7 +612,7 @@
       "section": "feature_gates",
       "id": "4263582812",
       "title": "服务端应用更新信息",
-      "description": "客户端将此配置用于服务端应用更新信息。",
+      "description": "启用后 macOS Sparkle 更新服务使用后端提供的应用更新信息。",
       "confidence": "source",
       "featureKeys": [
         "useBackendAppcast"
@@ -3456,21 +3456,16 @@
     {
       "section": "feature_gates",
       "id": "2533914996",
-      "confidence": "unresolved",
+      "title": "性能日志与使用统计",
+      "description": "启用后配置性能日志、使用统计接收器和相关性能事件。",
+      "confidence": "source",
       "source": [
         {
           "file": "webview.asar/webview/assets/async/785732.d12e4064ba.js",
-          "offset": 4871638,
-          "offsetUnit": "utf16",
+          "offset": 4871657,
+          "offsetUnit": "codepoint",
           "module": "jWtu",
-          "summary": "调用 getFeatureGate(2533914996)"
-        },
-        {
-          "file": "webview.asar/webview/assets/async/785732.d12e4064ba.js",
-          "offset": 4871987,
-          "offsetUnit": "utf16",
-          "module": "jWtu",
-          "summary": "调用 getFeatureGate(2533914996)"
+          "summary": "开关结果传给 setUpAnalyticsSink 和 configurePerformanceLogging"
         }
       ]
     },
@@ -4140,20 +4135,16 @@
     {
       "section": "feature_gates",
       "id": "665873859",
-      "confidence": "unresolved",
+      "title": "广告展示",
+      "description": "启用后允许广告展示；同时受账号状态和 suppress_ads 参数控制。",
+      "confidence": "source",
       "source": [
         {
-          "file": "webview.asar/webview/assets/async/672840.512f945624.js",
-          "offset": 109343,
-          "offsetUnit": "utf16",
-          "module": "wk8a",
-          "summary": "调用 checkGate(665873859)"
-        },
-        {
           "file": "webview.asar/webview/assets/async/114243.4429231376.js",
-          "offset": 1469,
+          "offset": 1348,
           "offsetUnit": "codepoint",
-          "summary": "客户端调用 665873859"
+          "module": "Qn5g",
+          "summary": "广告状态要求开关 665873859 启用且 suppress_ads 关闭"
         }
       ]
     },
@@ -4970,21 +4961,16 @@
     {
       "section": "feature_gates",
       "id": "2958834185",
-      "confidence": "unresolved",
+      "title": "禁用客户端内更新",
+      "description": "启用后向桌面更新服务传递 disableInAppUpdates，关闭客户端内更新。",
+      "confidence": "source",
       "source": [
         {
-          "file": "webview.asar/webview/assets/async/226668.d86f6a0473.js",
-          "offset": 103703,
-          "offsetUnit": "utf16",
-          "module": "dKO6",
-          "summary": "调用 wrapper(2958834185)"
-        },
-        {
           "file": "webview.asar/webview/assets/async/832345.fffed0cb5a.js",
-          "offset": 472569,
+          "offset": 475454,
           "offsetUnit": "utf16",
           "module": "NVxK",
-          "summary": "调用 wrapper(2958834185)"
+          "summary": "开关结果参与 disableInAppUpdates，并传给 setUpdateGates"
         }
       ]
     },
@@ -8799,7 +8785,9 @@
     {
       "section": "layer_configs",
       "id": "4266965298",
-      "confidence": "unresolved",
+      "title": "广告预加载与交互",
+      "description": "控制广告浏览器预加载、广告内容处理和曝光交互。",
+      "confidence": "source",
       "source": [
         {
           "file": "webview.asar/webview/assets/async/394884.bf0bd95a42.js",
@@ -10204,7 +10192,9 @@
     {
       "section": "layer_configs",
       "id": "1402002035",
-      "confidence": "unresolved",
+      "title": "广告卡片与点击统计",
+      "description": "控制广告卡片展示、广告内容加载和鼠标中键点击统计。",
+      "confidence": "source",
       "source": [
         {
           "file": "webview.asar/webview/assets/async/394884.bf0bd95a42.js",
@@ -10702,7 +10692,9 @@
     {
       "section": "layer_configs",
       "id": "1648954249",
-      "confidence": "unresolved",
+      "title": "广告与付费推广抑制",
+      "description": "suppress_ads 抑制广告，suppress_upsell 抑制付费推广；允许入口列表为空时不保留推广入口。",
+      "confidence": "source",
       "source": [
         {
           "file": "webview.asar/webview/assets/async/114243.4429231376.js",
@@ -12343,6 +12335,116 @@
           "offsetUnit": "utf16",
           "module": "IZbA",
           "summary": "调用 wrapper(2214619544)"
+        }
+      ]
+    },
+    {
+      "section": "feature_gates",
+      "id": "2929582856",
+      "name": "",
+      "title": "客户端版本停用",
+      "description": "启用后显示更新要求页面，阻止进入主界面。",
+      "confidence": "source",
+      "featureKeys": [],
+      "source": [
+        {
+          "file": "webview.asar/webview/assets/async/832345.fffed0cb5a.js",
+          "offset": 300347,
+          "offsetUnit": "utf16",
+          "module": "NVxK",
+          "summary": "cF 在开关启用时返回 cD；cD 显示 Update required"
+        }
+      ]
+    },
+    {
+      "section": "feature_gates",
+      "id": "3079718369",
+      "name": "",
+      "title": "禁用 Sparkle 自动下载",
+      "description": "启用后向桌面更新服务传递 disableSparkleAutodownload，关闭更新自动下载。",
+      "confidence": "source",
+      "featureKeys": [
+        "disableSparkleAutodownload"
+      ],
+      "source": [
+        {
+          "file": "webview.asar/webview/assets/async/832345.fffed0cb5a.js",
+          "offset": 475659,
+          "offsetUnit": "utf16",
+          "module": "NVxK",
+          "summary": "开关结果作为 disableSparkleAutodownload 传给 setUpdateGates"
+        }
+      ]
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_desktop_idle_updates_default_on",
+      "name": "codex_desktop_idle_updates_default_on",
+      "title": "闲置时自动更新默认设置",
+      "description": "决定客户端闲置时自动更新设置的缺省值；用户已有的设置会优先使用。",
+      "confidence": "source",
+      "featureKeys": [],
+      "source": [
+        {
+          "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
+          "offset": 2041424,
+          "offsetUnit": "utf16",
+          "module": "20794",
+          "summary": "调用 checkGate(codex_desktop_idle_updates_default_on)"
+        }
+      ]
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-serial-number",
+      "name": "codex-app-serial-number",
+      "title": "设备序列号读取",
+      "description": "启用后参与设备序列号读取授权；还要求序列号奖励开关和本地使用统计已启用。",
+      "confidence": "source",
+      "featureKeys": [],
+      "source": [
+        {
+          "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
+          "offset": 2919786,
+          "offsetUnit": "utf16",
+          "module": "20794",
+          "summary": "调用 checkGate(codex-app-serial-number)"
+        }
+      ]
+    },
+    {
+      "section": "feature_gates",
+      "id": "lenovo_preload_reward_device_serial",
+      "name": "lenovo_preload_reward_device_serial",
+      "title": "预装奖励设备序列号读取",
+      "description": "启用后参与预装奖励设备序列号读取授权；还要求设备序列号开关和本地使用统计已启用。",
+      "confidence": "source",
+      "featureKeys": [],
+      "source": [
+        {
+          "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
+          "offset": 2919827,
+          "offsetUnit": "utf16",
+          "module": "20794",
+          "summary": "调用 checkGate(lenovo_preload_reward_device_serial)"
+        }
+      ]
+    },
+    {
+      "section": "layer_configs",
+      "id": "chatgpt_client_sessions",
+      "name": "chatgpt_client_sessions",
+      "title": "客户端会话统计",
+      "description": "enabled 控制客户端会话统计服务；关闭后不创建该服务。",
+      "confidence": "source",
+      "featureKeys": [],
+      "source": [
+        {
+          "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
+          "offset": 3830602,
+          "offsetUnit": "utf16",
+          "module": "20794",
+          "summary": "调用 getLayer(chatgpt_client_sessions)"
         }
       ]
     }
@@ -15855,26 +15957,6 @@
     },
     {
       "section": "feature_gates",
-      "id": "2929582856",
-      "name": "",
-      "title": "",
-      "featureKeys": [],
-      "presentInConfiguration": false,
-      "confidence": "unresolved",
-      "mappingMethod": "",
-      "source": [
-        {
-          "file": "webview.asar/webview/assets/async/832345.fffed0cb5a.js",
-          "offset": 300399,
-          "offsetUnit": "utf16",
-          "module": "NVxK",
-          "summary": "调用 wrapper(2929582856)"
-        }
-      ],
-      "parameterReads": []
-    },
-    {
-      "section": "feature_gates",
       "id": "2942012831",
       "name": "",
       "title": "",
@@ -16090,35 +16172,6 @@
           "offsetUnit": "utf16",
           "module": "tZFx",
           "summary": "调用 wrapper(3051137006)"
-        }
-      ],
-      "parameterReads": []
-    },
-    {
-      "section": "feature_gates",
-      "id": "3079718369",
-      "name": "",
-      "title": "禁用 Sparkle 自动下载",
-      "featureKeys": [
-        "disableSparkleAutodownload"
-      ],
-      "presentInConfiguration": false,
-      "confidence": "source",
-      "mappingMethod": "client-feature-mapping",
-      "source": [
-        {
-          "file": "webview.asar/webview/assets/async/832345.fffed0cb5a.js",
-          "offset": 472643,
-          "offsetUnit": "utf16",
-          "module": "NVxK",
-          "summary": "调用 wrapper(3079718369)"
-        },
-        {
-          "file": "webview.asar/webview/assets/async/832345.fffed0cb5a.js",
-          "offset": 475659,
-          "offsetUnit": "utf16",
-          "module": "NVxK",
-          "summary": "关联功能 disableSparkleAutodownload"
         }
       ],
       "parameterReads": []
@@ -18091,26 +18144,6 @@
     },
     {
       "section": "feature_gates",
-      "id": "codex-app-serial-number",
-      "name": "codex-app-serial-number",
-      "title": "",
-      "featureKeys": [],
-      "presentInConfiguration": false,
-      "confidence": "unresolved",
-      "mappingMethod": "",
-      "source": [
-        {
-          "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
-          "offset": 2919786,
-          "offsetUnit": "utf16",
-          "module": "20794",
-          "summary": "调用 checkGate(codex-app-serial-number)"
-        }
-      ],
-      "parameterReads": []
-    },
-    {
-      "section": "feature_gates",
       "id": "codex-app-server-queued-follow-ups",
       "name": "codex-app-server-queued-follow-ups",
       "title": "",
@@ -18345,26 +18378,6 @@
     },
     {
       "section": "feature_gates",
-      "id": "codex_desktop_idle_updates_default_on",
-      "name": "codex_desktop_idle_updates_default_on",
-      "title": "",
-      "featureKeys": [],
-      "presentInConfiguration": false,
-      "confidence": "unresolved",
-      "mappingMethod": "",
-      "source": [
-        {
-          "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
-          "offset": 2041424,
-          "offsetUnit": "utf16",
-          "module": "20794",
-          "summary": "调用 checkGate(codex_desktop_idle_updates_default_on)"
-        }
-      ],
-      "parameterReads": []
-    },
-    {
-      "section": "feature_gates",
       "id": "codex_desktop_quic_ssh",
       "name": "codex_desktop_quic_ssh",
       "title": "",
@@ -18473,26 +18486,6 @@
           "offsetUnit": "utf16",
           "module": "20794",
           "summary": "调用 checkGate(codex_unified_projects)"
-        }
-      ],
-      "parameterReads": []
-    },
-    {
-      "section": "feature_gates",
-      "id": "lenovo_preload_reward_device_serial",
-      "name": "lenovo_preload_reward_device_serial",
-      "title": "",
-      "featureKeys": [],
-      "presentInConfiguration": false,
-      "confidence": "unresolved",
-      "mappingMethod": "",
-      "source": [
-        {
-          "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
-          "offset": 2919827,
-          "offsetUnit": "utf16",
-          "module": "20794",
-          "summary": "调用 checkGate(lenovo_preload_reward_device_serial)"
         }
       ],
       "parameterReads": []
@@ -18798,40 +18791,6 @@
             "offsetUnit": "utf16",
             "module": "rFkS",
             "summary": "读取参数 header_treatment"
-          }
-        }
-      ]
-    },
-    {
-      "section": "layer_configs",
-      "id": "chatgpt_client_sessions",
-      "name": "chatgpt_client_sessions",
-      "title": "",
-      "featureKeys": [],
-      "presentInConfiguration": false,
-      "confidence": "unresolved",
-      "mappingMethod": "",
-      "source": [
-        {
-          "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
-          "offset": 3830602,
-          "offsetUnit": "utf16",
-          "module": "20794",
-          "summary": "调用 getLayer(chatgpt_client_sessions)"
-        }
-      ],
-      "parameterReads": [
-        {
-          "path": [
-            "enabled"
-          ],
-          "default": false,
-          "source": {
-            "file": "app.asar/.vite/build/early-bootstrap-916-bfeb7a0114e5adf2.js",
-            "offset": 3830602,
-            "offsetUnit": "utf16",
-            "module": "20794",
-            "summary": "读取参数 enabled"
           }
         }
       ]

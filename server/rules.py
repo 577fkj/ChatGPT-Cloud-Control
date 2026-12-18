@@ -41,6 +41,8 @@ def validate_catalog(document):
                 raise ValueError(f"规则目录中的 {key} 必须为字符串")
         if row.get("confidence", "unresolved") not in ("confirmed", "parameters", "source", "unresolved"):
             raise ValueError("规则目录中的 confidence 无效")
+        if "defaultEnabled" in row and (row["section"] != "feature_gates" or type(row["defaultEnabled"]) is not bool):
+            raise ValueError("defaultEnabled 仅适用于功能开关且必须为布尔值")
         fields = row.get("parameters", [])
         if not isinstance(fields, list) or any(not isinstance(field, dict) or
                 not isinstance(field.get("path"), list) or any(not isinstance(key, str) for key in field["path"]) or
