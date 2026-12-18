@@ -2,7 +2,8 @@ import base64
 import copy
 import gzip
 import json
-from urllib.parse import urlsplit
+from datetime import datetime, timezone
+from urllib.parse import parse_qsl, urlsplit
 
 SECTIONS = ("feature_gates", "dynamic_configs", "layer_configs")
 MAX_BODY = 2 * 1024 * 1024
@@ -102,6 +103,34 @@ def request_summary(decoded: dict) -> dict:
     return {"appVersion": user.get("appVersion"), "platform": custom.get("systemName"),
             "authStatus": custom.get("auth_status"), "locale": user.get("locale"),
             "sdkVersion": (decoded.get("statsigMetadata") or {}).get("sdkVersion")}
+
+
+def export_har(records):
+    entries = []
+    for record in records:
+        raw = base64.b64decode(record["bodyBase64"])
+        headers = record["headers"]
+        post = {"mimeType": headers.get("content-type", "application/json")}
+        try:
+            post["text"] = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            post.update(text=record["bodyBase64"], encoding="base64")
+        response = json.dumps(record["response"], ensure_ascii=False) if record["response"] is not None else ""
+        size = len(response.encode("utf-8"))
+        entry = {"startedDateTime": datetime.fromtimestamp(record["created"], timezone.utc).isoformat(), "time": 0,
+            "request": {"method": "POST", "url": record["url"], "httpVersion": "HTTP/1.1",
+                "headers": [{"name": name, "value": value} for name, value in headers.items()],
+                "queryString": [{"name": name, "value": value} for name, value in parse_qsl(urlsplit(record["url"]).query, keep_blank_values=True)],
+                "cookies": [], "headersSize": -1, "bodySize": len(raw), "postData": post},
+            "response": {"status": 200 if response else 0, "statusText": "OK" if response else "",
+                "httpVersion": "HTTP/1.1", "headers": [{"name": "content-type", "value": "application/json"}],
+                "cookies": [], "content": {"size": size, "mimeType": "application/json", "text": response},
+                "redirectURL": "", "headersSize": -1, "bodySize": size},
+            "cache": {}, "timings": {"send": 0, "wait": 0, "receive": 0}}
+        if record["replayResponse"] is not None:
+            entry["_replayResponse"] = record["replayResponse"]
+        entries.append(entry)
+    return {"log": {"version": "1.2", "creator": {"name": "AB 配置服务", "version": "1"}, "entries": entries}}
 
 
 def apply_overrides(config: dict, overrides: list[dict]) -> dict:

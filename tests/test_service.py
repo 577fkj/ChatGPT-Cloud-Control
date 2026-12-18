@@ -32,6 +32,7 @@ def har():
 @pytest.fixture
 def service(tmp_path):
     app = create_app(tmp_path)
+    app.state.store.set("versionConfigs", [])
     with TestClient(app) as client:
         credentials = client.post("/login", json={"username": "admin", "password": app.state.store.get("admin_password")}).json()["data"]
         client.headers["authorization"] = "Bearer " + credentials["accessToken"]

@@ -15,13 +15,24 @@ test("JSON 编辑、悬停说明和重放差异选择", async ({ page, request }
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/#\/welcome/);
-  await page.getByText("云控规则", { exact: true }).first().click();
-  const rule = page.locator(".el-table__row").filter({ hasText: "202" });
-  await rule.getByRole("button", { name: "编辑 JSON", exact: true }).click();
-  const editor = page.locator('[aria-label="规则 JSON 编辑器"]');
+  const profileId = (
+    await (await request.get("/api/version-configs", { headers })).json()
+  ).currentProfileId;
+  await page.getByText("版本配置", { exact: true }).first().click();
+  await page
+    .getByRole("button", { name: "云控规则", exact: true })
+    .first()
+    .click();
+  await expect(
+    page
+      .locator(".el-table__row")
+      .getByRole("button", { name: "编辑 JSON", exact: true })
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "编辑 JSON", exact: true }).click();
+  const editor = page.locator('[aria-label="云控配置 JSON 编辑器"]');
   await expect(editor).toBeVisible();
   const key = editor.locator(
-    '.json-key[data-json-path=\'["value","memories"]\']'
+    '.json-key[data-json-path=\'["dynamic_configs","202","value","memories"]\']'
   );
   await key.hover();
   await expect(page.locator(".cm-tooltip-hover")).toContainText(
@@ -33,26 +44,45 @@ test("JSON 编辑、悬停说明和重放差异选择", async ({ page, request }
     fullPage: true,
     animations: "disabled"
   });
-  const jsonResponse = await request.get(
-    "/api/rules/dynamic_configs/202/json",
-    { headers }
-  );
+  const jsonResponse = await request.get("/api/config/json", {
+    headers,
+    params: { profileId }
+  });
   const document = (await jsonResponse.json()).document;
-  document.value.memories = true;
+  document.dynamic_configs["202"].value.memories = true;
   await editor.click();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.insertText(JSON.stringify(document, null, 2));
   await page.getByRole("button", { name: "保存 JSON", exact: true }).click();
   await expect(page.getByText("JSON 已保存", { exact: true })).toBeVisible();
   expect(
-    (await (await request.get("/api/config", { headers })).json())
-      .dynamic_configs["202"].value.memories
+    (
+      await (
+        await request.get("/api/config", { headers, params: { profileId } })
+      ).json()
+    ).dynamic_configs["202"].value.memories
   ).toBe(true);
-  await page.getByRole("button", { name: "恢复云端值", exact: true }).click();
-  await expect(page.getByText("已恢复云端值", { exact: true })).toBeVisible();
+  document.dynamic_configs["202"].value.memories = false;
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.insertText(JSON.stringify(document, null, 2));
+  await page.getByRole("button", { name: "保存 JSON", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await request.get("/api/config", { headers, params: { profileId } })
+          ).json()
+        ).dynamic_configs["202"].value.memories
+    )
+    .toBe(false);
   expect(
-    (await (await request.get("/api/config", { headers })).json())
-      .dynamic_configs["202"].value.memories
+    (
+      await (
+        await request.get("/api/config", { headers, params: { profileId } })
+      ).json()
+    ).dynamic_configs["202"].value.memories
   ).toBe(false);
   await editor.click();
   await page.keyboard.press("ControlOrMeta+A");
@@ -86,7 +116,9 @@ test("JSON 编辑、悬停说明和重放差异选择", async ({ page, request }
     fullPage: true,
     animations: "disabled"
   });
-  let current = await (await request.get("/api/config", { headers })).json();
+  let current = await (
+    await request.get("/api/config", { headers, params: { profileId } })
+  ).json();
   expect(current.feature_gates["101"].value).toBe(false);
   await page.keyboard.press("Escape");
   await page.reload();
@@ -101,7 +133,9 @@ test("JSON 编辑、悬停说明和重放差异选择", async ({ page, request }
     .click();
   await diff.getByRole("button", { name: "确认采用", exact: true }).click();
   await expect(diff).not.toBeVisible();
-  current = await (await request.get("/api/config", { headers })).json();
+  current = await (
+    await request.get("/api/config", { headers, params: { profileId } })
+  ).json();
   expect(current.feature_gates["101"].value).toBe(false);
   expect(current.dynamic_configs["202"].value.ratio).toBe(0.8);
   expect(current.dynamic_configs["202"].value.memories).toBe(true);
@@ -112,7 +146,9 @@ test("JSON 编辑、悬停说明和重放差异选择", async ({ page, request }
   await diff.getByRole("button", { name: "全部采用云端", exact: true }).click();
   await diff.getByRole("button", { name: "确认采用", exact: true }).click();
   await expect(diff).not.toBeVisible();
-  current = await (await request.get("/api/config", { headers })).json();
+  current = await (
+    await request.get("/api/config", { headers, params: { profileId } })
+  ).json();
   expect(current.feature_gates["101"].value).toBe(true);
   expect(current.layer_configs["303"].value.enabled).toBe(true);
   await page.getByText("上游设置", { exact: true }).first().click();

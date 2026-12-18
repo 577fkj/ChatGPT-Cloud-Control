@@ -18,6 +18,7 @@ PARAMETERS = {
     "conversation_context_enabled": "控制是否向语音听写提供会话上下文。",
 }
 RESPONSE_FIELDS = {
+    "feature_gates": "功能开关配置。", "dynamic_configs": "动态参数配置。", "layer_configs": "实验层配置。",
     "hash_used": "云端规则名称使用的表示方式。", "derived_fields": "云端根据用户属性派生的评估字段。",
     "evaluated_keys": "此次配置评估使用的用户标识。", "sdkInfo": "配置响应的 SDK 信息。",
     "time": "云端配置的时间。", "has_updates": "响应是否包含配置更新。",
@@ -50,4 +51,20 @@ def field_descriptions(document, info=None, response=False):
                 visit(item, path + [str(index)])
 
     visit(document, [])
+    return descriptions
+
+
+def config_descriptions(config, catalog):
+    descriptions = field_descriptions({key: value for key, value in config.items()
+                                      if key not in ("feature_gates", "dynamic_configs", "layer_configs")}, response=True)
+    metadata = {(row["section"], row["id"]): row for row in catalog["rules"]}
+    for section in ("feature_gates", "dynamic_configs", "layer_configs"):
+        descriptions[json.dumps([section], separators=(",", ":"))] = RESPONSE_FIELDS[section]
+        for rule_id, row in config.get(section, {}).items():
+            info = metadata.get((section, rule_id), {})
+            prefix = [section, rule_id]
+            descriptions[json.dumps(prefix, ensure_ascii=False, separators=(",", ":"))] = (
+                info.get("description") or info.get("title") or info.get("name") or "此规则的具体作用尚未解析。")
+            for path, description in field_descriptions(row, info).items():
+                descriptions[json.dumps(prefix + json.loads(path), ensure_ascii=False, separators=(",", ":"))] = description
     return descriptions

@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { api } from "@/api/cloud";
 import JsonEditor from "@/components/JsonEditor/index.vue";
+import CloudRules from "./rules.vue";
 
 defineOptions({ name: "VersionConfigs" });
 type Profile = {
@@ -16,7 +18,27 @@ type Profile = {
   config?: any;
 };
 const rows = ref<Profile[]>([]);
-const clients = ref<{ version: string; profileName: string }[]>([]);
+const clients = ref<
+  { version: string; profileName: string; matchType: string }[]
+>([]);
+const route = useRoute();
+const router = useRouter();
+const active = computed(() =>
+  rows.value.find(row => row.id === route.query.profile)
+);
+const matches: Record<string, string> = {
+  exact: "指定版本",
+  range: "版本范围",
+  nearest: "最近版本",
+  default: "默认配置"
+};
+async function showRules(row?: Profile) {
+  await router.push({
+    path: "/versions",
+    query: row ? { profile: row.id } : {}
+  });
+  if (!row) await load();
+}
 const loading = ref(false);
 const saving = ref(false);
 const dialog = ref(false);
@@ -107,7 +129,13 @@ onMounted(load);
 </script>
 
 <template>
-  <el-card shadow="never">
+  <CloudRules
+    v-if="active"
+    :profile-id="active.id"
+    :profile-name="active.name"
+    @back="showRules()"
+  />
+  <el-card v-else shadow="never">
     <template #header
       ><div class="toolbar">
         <span>版本配置</span>
@@ -132,9 +160,12 @@ onMounted(load);
           }}</el-tag></template
         ></el-table-column
       >
-      <el-table-column label="操作" width="140"
+      <el-table-column label="操作" width="230"
         ><template #default="{ row }"
-          ><el-button link type="primary" @click="open(row as Profile)"
+          ><el-button link type="primary" @click="showRules(row as Profile)"
+            >云控规则</el-button
+          >
+          <el-button link type="primary" @click="open(row as Profile)"
             >编辑</el-button
           ><el-button link type="danger" @click="remove(row as Profile)"
             >删除</el-button
@@ -147,8 +178,13 @@ onMounted(load);
         ><template #default="{ row }">{{
           row.version || "未知版本"
         }}</template></el-table-column
-      ><el-table-column prop="profileName" label="匹配配置"
-    /></el-table>
+      ><el-table-column prop="profileName" label="匹配配置" />
+      <el-table-column label="匹配方式"
+        ><template #default="{ row }">{{
+          matches[row.matchType]
+        }}</template></el-table-column
+      >
+    </el-table>
   </el-card>
   <el-dialog
     v-model="dialog"

@@ -44,11 +44,12 @@ test("版本配置、分版本请求保留与重放新增和替换", async ({ pa
   const profiles = (
     await (await request.get("/api/version-configs", { headers })).json()
   ).items;
-  expect(profiles.map((row: any) => row.name)).toEqual([
-    "指定版本",
-    "版本范围"
-  ]);
-  const exactId = profiles[0].id;
+  expect(
+    profiles
+      .filter((row: any) => row.version !== "26.1212.5555")
+      .map((row: any) => row.name)
+  ).toEqual(["指定版本", "版本范围"]);
+  const exactId = profiles.find((row: any) => row.name === "指定版本").id;
   for (let index = 0; index < 12; index++) {
     for (const version of ["26.9", "26.10", "26.12"]) {
       const response = await request.post("/v1/initialize", {
@@ -106,8 +107,9 @@ test("版本配置、分版本请求保留与重放新增和替换", async ({ pa
   const added = (
     await (await request.get("/api/version-configs", { headers })).json()
   ).items;
-  expect(added[0].name).toBe("重放新增");
-  expect(added[0].version).toBe("26.12");
+  expect(added.find((row: any) => row.name === "重放新增").version).toBe(
+    "26.12"
+  );
   await page.getByRole("button", { name: "重发", exact: true }).first().click();
   await replay.getByRole("button", { name: "重发", exact: true }).click();
   const diff = page.getByRole("dialog", {

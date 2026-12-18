@@ -58,6 +58,44 @@ class Store:
             if key == "config":
                 self._bump_revision()
 
+    def migrate_version_rules(self, version):
+        with self.db:
+            if self.get("versionRulesMigrated"):
+                return
+            profiles = self.get("versionConfigs", [])
+            duplicate = any(row.get("version") and version_key(row["version"]) == version_key(version) for row in profiles)
+            profile = {"id": secrets.token_urlsafe(10), "name": "版本 " + version_key(version), "enabled": not duplicate,
+                       "version": version_key(version), "minVersion": "", "maxVersion": "", "revision": 1,
+                       "config": self.get("config"), "overrides": self.overrides()}
+            self._write("versionConfigs", profiles + [profile])
+            self._write("currentProfileId", profile["id"])
+            pending = self.get("pendingReplay")
+            if pending and pending.get("profileId", "default") == "default":
+                self._write("pendingReplay", {**pending, "profileId": profile["id"]})
+            self._write("versionRulesMigrated", True)
+
+    def update_profile(self, profile_id, revision, **changes):
+        with self.db:
+            profiles = self.get("versionConfigs", [])
+            profile = next((row for row in profiles if row["id"] == profile_id), None)
+            if profile is None:
+                return "missing"
+            if type(revision) is not int or profile["revision"] != revision:
+                return "changed"
+            profile.update(changes, revision=revision + 1)
+            self._write("versionConfigs", profiles)
+
+    def profile_override(self, profile_id, revision, value, remove=False):
+        profiles = self.get("versionConfigs", [])
+        profile = next((row for row in profiles if row["id"] == profile_id), None)
+        if profile is None:
+            return "missing"
+        fields = ("section", "id", "path")
+        overrides = [row for row in profile.get("overrides", []) if any(row[key] != value[key] for key in fields)]
+        if not remove:
+            overrides.append({key: value[key] for key in (*fields, "value")})
+        return self.update_profile(profile_id, revision, overrides=overrides)
+
     def _write(self, key, value):
         self.db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, json.dumps(value, ensure_ascii=False, allow_nan=False)))
 
@@ -145,7 +183,9 @@ class Store:
                 return "changed"
             if config is not None:
                 if profile:
-                    profile.update(config=config, revision=profile["revision"] + 1)
+                    overrides = [] if clear_overrides else [row for row in profile.get("overrides", [])
+                        if (row["section"], row["id"]) not in cloud_rules]
+                    profile.update(config=config, overrides=overrides, revision=profile["revision"] + 1)
                     self._write("versionConfigs", profiles)
                     self._write("pendingReplay", None)
                     return None

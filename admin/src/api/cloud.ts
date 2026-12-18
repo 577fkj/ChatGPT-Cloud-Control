@@ -90,9 +90,14 @@ export async function api<T = any>(
   }
 }
 
-export async function download(path: string, filename: string) {
+export async function download(
+  path: string,
+  filename: string,
+  params?: Record<string, any>
+) {
   const blob = await http.request<Blob>("get", `/api/${path}`, {
-    responseType: "blob"
+    responseType: "blob",
+    params
   });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

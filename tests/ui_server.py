@@ -22,6 +22,9 @@ config["dynamic_configs"]["202"]["value"]["memories"] = False
 config["layer_configs"]["3902942138"] = {"name": "3902942138", "value": {
     "memories": True, "codex_dream_memory": True, "feature_overrides": {}}}
 app.state.store.set("config", config)
+profiles = app.state.store.get("versionConfigs")
+profiles[0]["config"] = copy.deepcopy(config)
+app.state.store.set("versionConfigs", profiles)
 app.state.store.set("network", {**app.state.store.get("network"), "proxy": "http://127.0.0.1:7890"})
 
 

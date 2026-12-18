@@ -124,6 +124,13 @@ def run(image):
             "postData": {"text": json.dumps({"user": {"appVersion": "26.9"}})}},
             "response": {"status": 200, "content": {"text": json.dumps(configuration)}}}]}}
         request(base, "/api/har", capture, token)
+        current = json.loads(request(base, "/api/version-configs", token=token))
+        current_id = current["currentProfileId"]
+        current_json = json.loads(request(base, f"/api/config/json?profileId={current_id}", token=token))
+        request(base, "/api/config/json", {"profileId": current_id, "revision": current_json["revision"],
+                                         "document": configuration}, token, method="PUT")
+        request(base, "/api/version-configs", {"name": "Container previous version", "version": "26.9",
+                                              "config": configuration}, token)
         selected = json.loads(json.dumps(configuration))
         selected["feature_gates"]["101"]["value"] = True
         profile = json.loads(request(base, "/api/version-configs", {
@@ -139,9 +146,14 @@ def run(image):
         detail = json.loads(request(base, f"/api/requests/{records[0]['id']}", token=token))
         assert detail["decoded"]["user"]["custom"]["index"] == 11
         assert detail["response"]["feature_gates"]["101"]["value"] is True
+        archive = json.loads(request(base, "/api/requests/export-har?version=26.10", token=token))
+        assert len(archive["log"]["entries"]) == 10
+        assert json.loads(archive["log"]["entries"][0]["response"]["content"]["text"])["feature_gates"]["101"]["value"] is True
+        nearest = json.loads(request(base, "/v1/initialize", {"user": {"appVersion": "26.11"}}))
+        assert nearest["feature_gates"]["101"]["value"] is True
         request(base, "/api/request-retention", {"perVersion": 3}, token, method="PUT")
         groups = json.loads(request(base, "/api/request-versions", token=token))["items"]
-        assert [(row["version"], row["count"]) for row in groups] == [("26.10", 3), ("26.9", 3)]
+        assert [(row["version"], row["count"]) for row in groups] == [("26.11", 1), ("26.10", 3), ("26.9", 3)]
         old_password = stored_password(name)
         new_password = "container-persistent-password"
         request(base, "/api/password", {"currentPassword": old_password, "newPassword": new_password}, token)
@@ -160,7 +172,7 @@ def run(image):
         assert request(base, "/ca.crt") == ca
         token = login(base, name)
         assert stored_password(name) == new_password
-        assert len(json.loads(request(base, "/api/requests", token=token))) == 6
+        assert len(json.loads(request(base, "/api/requests", token=token))) == 7
         assert len(json.loads(request(base, "/api/requests?version=26.10", token=token))) == 3
         assert json.loads(request(base, "/api/request-retention", token=token))["perVersion"] == 3
         assert json.loads(request(base, f"/api/version-configs/{profile['id']}", token=token))["config"] == selected

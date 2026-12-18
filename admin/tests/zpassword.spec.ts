@@ -32,7 +32,10 @@ test("修改密码立即生效并重新登录", async ({ page, request }) => {
     expect((await request.get("/api/status", { headers })).status()).toBe(401);
     expect(
       (
-        await request.post("/login", { data: { username: "admin", password } })
+        await request.post("/login", {
+          headers: { "x-forwarded-for": "127.0.0.2" },
+          data: { username: "admin", password }
+        })
       ).status()
     ).toBe(401);
     await page.getByLabel("密码", { exact: true }).fill(newPassword);
@@ -40,6 +43,7 @@ test("修改密码立即生效并重新登录", async ({ page, request }) => {
     await expect(page).toHaveURL(/#\/welcome/);
   } finally {
     const current = await request.post("/login", {
+      headers: { "x-forwarded-for": "127.0.0.2" },
       data: { username: "admin", password: newPassword }
     });
     expect(current.ok()).toBe(true);

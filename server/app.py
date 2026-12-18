@@ -14,12 +14,12 @@ from fastapi.responses import JSONResponse, Response
 from .certificates import ensure_certificates
 from .comparison import compare_config, select_config
 from .defaults import load_defaults
-from .field_docs import field_descriptions
-from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, validate_override
+from .field_docs import config_descriptions, field_descriptions
+from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
 from .rules import load_catalog, rule_rows
 from .store import Store
 from .upstream import github_catalog, replay, validate_network
-from .versions import client_version, parse_version, profile_summary, select_profile, validate_profile
+from .versions import client_version, parse_version, profile_match, profile_summary, select_profile, validate_profile
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -28,9 +28,10 @@ def create_app(data_dir: Path = ROOT / "data"):
     store = Store(data_dir)
     certificates = ensure_certificates(data_dir / "certificates")
     catalog = load_catalog(ROOT / "rules" / "catalog.json")
+    analysis = json.loads((ROOT / "rules" / "client-analysis.json").read_text(encoding="utf-8"))
     if store.get("config") is None:
-        analysis = json.loads((ROOT / "rules" / "client-analysis.json").read_text(encoding="utf-8"))
         store.set("config", load_defaults(catalog, analysis))
+    store.migrate_version_rules(analysis["clientVersion"])
     sessions, attempts = {}, {}
 
     async def check_rules(apply=False):
@@ -83,7 +84,7 @@ def create_app(data_dir: Path = ROOT / "data"):
                 "clientVersion": pending.get("clientVersion"),
                 "cloudTime": pending["config"].get("time"),
                 "cloudCounts": {section: len(pending["config"][section]) for section in SECTIONS},
-                **compare_config(config, [] if profile else store.overrides(), pending["config"], store.get("catalog", catalog))}
+                **compare_config(config, profile.get("overrides", []) if profile else store.overrides(), pending["config"], store.get("catalog", catalog))}
 
     @app.middleware("http")
     async def access(request, call_next):
@@ -192,13 +193,14 @@ def create_app(data_dir: Path = ROOT / "data"):
             raise HTTPException(503, "尚未配置云控数据")
         if decoded.get("hash", "djb2") != config.get("hash_used", "djb2"):
             raise HTTPException(409, "配置名称格式不匹配，请重发此请求获取对应格式的配置")
-        result = apply_overrides(config, [] if profile else store.overrides())
+        result = apply_overrides(config, profile.get("overrides", []) if profile else store.overrides())
         since = decoded.get("sinceTime", 0)
         if type(since) in (int, float) and 0 <= since <= 2 ** 53:
             result["time"] = max(result.get("time", 0), since)
         request_id = store.capture(url=url, headers=dict(request.headers), body=raw, decoded=decoded, encoding=encoding, response=result)
         return JSONResponse(result, headers={"Access-Control-Allow-Origin": "*", "X-AB-Request-ID": str(request_id),
                             "X-AB-Config-Profile": profile["id"] if profile else "default",
+                            "X-AB-Config-Match": profile_match(profile, version),
                             "X-AB-Client-Version": version or "unknown"})
 
     @app.get("/api/status")
@@ -229,6 +231,11 @@ def create_app(data_dir: Path = ROOT / "data"):
         store.set_retention(value.get("perVersion"))
         return {"perVersion": store.get("requestRetention")}
 
+    @app.get("/api/requests/export-har")
+    async def download_har(version: str = ""):
+        records = [store.request(row["id"]) for row in store.requests(version)]
+        return JSONResponse(export_har(records), headers={"Content-Disposition": 'attachment; filename="client-requests.har"'})
+
     @app.get("/api/requests/{request_id}")
     async def request_detail(request_id: int):
         result = store.request(request_id)
@@ -249,9 +256,10 @@ def create_app(data_dir: Path = ROOT / "data"):
         for version in versions:
             profile = select_profile(profiles, version)
             clients.append({"version": version, "profileId": profile["id"] if profile else "default",
-                            "profileName": profile["name"] if profile else "默认配置"})
+                            "profileName": profile["name"] if profile else "默认配置", "matchType": profile_match(profile, version)})
         profiles = sorted(profiles, key=lambda row: parse_version(row["version"] or row["minVersion"] or row["maxVersion"]), reverse=True)
-        return {"items": [profile_summary(profile) for profile in profiles], "clients": clients}
+        return {"items": [profile_summary(profile) for profile in profiles], "clients": clients,
+                "currentProfileId": store.get("currentProfileId")}
 
     @app.post("/api/version-configs")
     async def add_version_config(request: Request):
@@ -279,7 +287,8 @@ def create_app(data_dir: Path = ROOT / "data"):
         if type(value.get("revision")) is not int or value["revision"] != current["revision"]:
             raise HTTPException(409, "版本配置已变化，请重新载入")
         profiles = store.get("versionConfigs", [])
-        profile = {**validate_profile(value, profiles, profile_id), "id": profile_id, "revision": current["revision"] + 1}
+        profile = {**validate_profile(value, profiles, profile_id), "id": profile_id, "revision": current["revision"] + 1,
+                   "overrides": current.get("overrides", [])}
         store.set("versionConfigs", [profile if row["id"] == profile_id else row for row in profiles])
         return profile
 
@@ -352,34 +361,79 @@ def create_app(data_dir: Path = ROOT / "data"):
         return {"applied": True, "counts": {section: len((config or current).get(section, {})) for section in SECTIONS}}
 
     @app.get("/api/config")
-    async def get_config():
-        config = store.get("config", {})
-        return apply_overrides(config, store.overrides())
+    async def get_config(profileId: str = "default"):
+        config, overrides, _ = configuration(profileId)
+        return apply_overrides(config, overrides)
+
+    def configuration(profile_id):
+        if profile_id == "default":
+            return store.get("config", {}), store.overrides(), store.get("configRevision", 0)
+        profile = get_version_config(profile_id)
+        return profile["config"], profile.get("overrides", []), profile["revision"]
+
+    def profile_error(error):
+        if error:
+            raise HTTPException(404 if error == "missing" else 409,
+                                "版本配置不存在" if error == "missing" else "版本配置已变化，请重新载入")
+
+    def configuration_json(profile_id):
+        config, overrides, revision = configuration(profile_id)
+        document = apply_overrides(config, overrides)
+        return {"document": document, "revision": revision,
+                "descriptions": config_descriptions(document, store.get("catalog", catalog))}
+
+    @app.get("/api/config/json")
+    async def get_configuration_json(profileId: str):
+        return configuration_json(profileId)
+
+    @app.put("/api/config/json")
+    async def save_configuration_json(request: Request):
+        value = await payload(request, 32 * 1024 * 1024)
+        profile_id = value.get("profileId")
+        get_version_config(profile_id)
+        config = validate_config(value.get("document"))
+        profile_error(store.update_profile(profile_id, value.get("revision"), config=config, overrides=[]))
+        return configuration_json(profile_id)
+
+    @app.delete("/api/config/json")
+    async def restore_configuration_json(request: Request):
+        value = await payload(request)
+        profile_error(store.update_profile(value.get("profileId"), value.get("revision"), overrides=[]))
+        return configuration_json(value.get("profileId"))
 
     @app.get("/api/rules/export")
-    async def export_rules():
+    async def export_rules(profileId: str = "default"):
         current = store.get("catalog", catalog)
+        config, overrides, _ = configuration(profileId)
         return JSONResponse({"schemaVersion": 1, "version": current["version"],
-                            "rules": rule_rows(store.get("config", {}), store.overrides(), current)},
+                            "rules": rule_rows(config, overrides, current)},
                             headers={"Content-Disposition": 'attachment; filename="rules.json"'})
 
     @app.get("/api/rules")
-    async def rules(section: str = "", q: str = "", overridden: bool = False, page: int = 1, limit: int = 25):
-        if page < 1 or not 1 <= limit <= 100 or section and section not in SECTIONS:
+    async def rules(section: str = "", q: str = "", overridden: bool = False, parsed: bool = False,
+                    page: int = 1, limit: int = 25, profileId: str = "default"):
+        if page < 1 or not 1 <= limit <= 200 or section and section not in SECTIONS:
             raise ValueError("分页或规则类型无效")
-        rows = rule_rows(store.get("config", {}), store.overrides(), store.get("catalog", catalog))
-        rows = [r for r in rows if (not section or r["section"] == section) and (not overridden or r["overridden"])]
+        config, overrides, revision = configuration(profileId)
+        rows = rule_rows(config, overrides, store.get("catalog", catalog))
+        rows = [r for r in rows if (not section or r["section"] == section) and (not overridden or r["overridden"])
+                and (not parsed or r["confidence"] != "unresolved")]
         if q:
             term = q.casefold()
             rows = [r for r in rows if term in " ".join([r["id"], r["name"], r["title"], r["description"],
                         *r["candidateNames"], *(p["label"] for p in r["parameters"])]).casefold()]
-        return {"total": len(rows), "items": rows[(page - 1) * limit:page * limit]}
+        return {"total": len(rows), "items": rows[(page - 1) * limit:page * limit], "revision": revision}
 
     @app.put("/api/overrides")
     async def override(request: Request):
         value = await payload(request)
-        validate_override(store.get("config", {}), value)
-        store.override(value)
+        profile_id = value.get("profileId", "default")
+        config, _, _ = configuration(profile_id)
+        validate_override(config, value)
+        if profile_id == "default":
+            store.override(value)
+        else:
+            profile_error(store.profile_override(profile_id, value.get("revision"), value))
         return {"saved": True}
 
     def json_rule(section, rule_id):
@@ -424,7 +478,12 @@ def create_app(data_dir: Path = ROOT / "data"):
         value = await payload(request)
         if not isinstance(value.get("section"), str) or not isinstance(value.get("id"), str) or not isinstance(value.get("path"), list):
             raise ValueError("覆盖设置标识无效")
-        store.override(value, remove=True)
+        profile_id = value.get("profileId", "default")
+        configuration(profile_id)
+        if profile_id == "default":
+            store.override(value, remove=True)
+        else:
+            profile_error(store.profile_override(profile_id, value.get("revision"), value, remove=True))
         return {"removed": True}
 
     @app.get("/api/settings")

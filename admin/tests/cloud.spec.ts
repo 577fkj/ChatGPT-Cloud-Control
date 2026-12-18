@@ -18,11 +18,19 @@ test("管理后台保存配置、恢复配置并下载证书", async ({ page, re
   });
   const token = (await session.json()).data.accessToken;
   const headers = { authorization: `Bearer ${token}` };
-  await page.getByText("云控规则", { exact: true }).first().click();
-  await expect(page).toHaveURL(/#\/rules/);
+  const profiles = await (
+    await request.get("/api/version-configs", { headers })
+  ).json();
+  const profileId = profiles.currentProfileId;
+  await page.getByText("版本配置", { exact: true }).first().click();
+  await page
+    .getByRole("button", { name: "云控规则", exact: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/#\/versions\?profile=/);
   const response = await request.get("/api/rules", {
     headers,
-    params: { section: "feature_gates", limit: 1 }
+    params: { section: "feature_gates", limit: 1, profileId }
   });
   const rule = (await response.json()).items[0];
   const toggle = page.getByRole("switch", { name: rule.id, exact: true });
@@ -32,7 +40,10 @@ test("管理后台保存配置、恢复配置并下载证书", async ({ page, re
   );
   await toggle.locator("..").click();
   expect((await saved).status()).toBe(200);
-  const effective = await request.get("/api/config", { headers });
+  const effective = await request.get("/api/config", {
+    headers,
+    params: { profileId }
+  });
   expect((await effective.json()).feature_gates[rule.id].value).toBe(
     !rule.value
   );
@@ -46,8 +57,11 @@ test("管理后台保存配置、恢复配置并下载证书", async ({ page, re
   await page.getByRole("button", { name: "恢复", exact: true }).first().click();
   expect((await restored).status()).toBe(200);
   expect(
-    (await (await request.get("/api/config", { headers })).json())
-      .feature_gates[rule.id].value
+    (
+      await (
+        await request.get("/api/config", { headers, params: { profileId } })
+      ).json()
+    ).feature_gates[rule.id].value
   ).toBe(rule.value);
   await page.getByPlaceholder("搜索 ID、名称或参数").fill("memories");
   await page.getByRole("button", { name: "搜索", exact: true }).click();

@@ -25,8 +25,8 @@ export default {
     {
       path: "/rules",
       name: "CloudRules",
-      component: () => import("@/views/cloud/rules.vue"),
-      meta: { title: "云控规则", icon: "ep/switch" }
+      redirect: "/versions",
+      meta: { title: "云控规则", showLink: false }
     },
     {
       path: "/versions",

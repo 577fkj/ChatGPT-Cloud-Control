@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { ElMessage } from "element-plus";
-import { api, date, type ReplayReview } from "@/api/cloud";
+import { api, date, download, type ReplayReview } from "@/api/cloud";
 import ReplayReviewPanel from "@/views/cloud/replay-review.vue";
 import JsonEditor from "@/components/JsonEditor/index.vue";
 
@@ -12,7 +12,6 @@ const version = ref("");
 const retention = ref(10);
 const status = ref<any>({ counts: {} });
 const loading = ref(false);
-const fileInput = ref<HTMLInputElement>();
 const detail = ref<any>();
 const drawer = ref(false);
 const detailTab = ref("decoded");
@@ -48,22 +47,6 @@ async function refresh() {
 async function saveRetention(value: number) {
   await api("put", "request-retention", { perVersion: value });
   await refresh();
-}
-async function importHar(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  if (!file) return;
-  try {
-    if (file.size > 32 * 1024 * 1024) {
-      ElMessage.error("HAR 超过 32 MiB");
-      return;
-    }
-    await api("post", "har", await file.text());
-    ElMessage.success("导入成功");
-    await refresh();
-  } finally {
-    input.value = "";
-  }
 }
 async function showDetail(row: any, tab = "decoded") {
   detail.value = await api("get", `requests/${row.id}`);
@@ -181,16 +164,15 @@ onUnmounted(() => clearInterval(timer));
               type="warning"
               @click="openReview"
               >查看待确认差异</el-button
-            ><el-button type="primary" @click="fileInput?.click()"
-              >导入 HAR</el-button
+            ><el-button
+              type="primary"
+              @click="
+                download('requests/export-har', 'client-requests.har', {
+                  version
+                })
+              "
+              >导出 HAR</el-button
             >
-            <input
-              ref="fileInput"
-              type="file"
-              accept=".har,application/json"
-              hidden
-              @change="importHar"
-            />
           </div>
         </div>
       </template>

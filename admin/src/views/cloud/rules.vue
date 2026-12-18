@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from "vue";
+import { onMounted, reactive, ref, watch } from "vue";
 import { ElMessage } from "element-plus";
 import {
   api,
@@ -11,13 +11,19 @@ import {
 import JsonEditor from "@/components/JsonEditor/index.vue";
 
 defineOptions({ name: "CloudRules" });
+const props = defineProps<{ profileId: string; profileName: string }>();
+const emit = defineEmits<{ back: [] }>();
+const pageSizes = [10, 25, 50, 100, 200];
+const storedPageSize = Number(localStorage.getItem("rules-page-size"));
 const filter = reactive({
   section: "",
   q: "",
   overridden: false,
+  parsed: false,
   page: 1,
-  limit: 25
+  limit: pageSizes.includes(storedPageSize) ? storedPageSize : 25
 });
+const revision = ref(0);
 const rows = ref<Rule[]>([]);
 const total = ref(0);
 const loading = ref(false);
@@ -28,7 +34,6 @@ const saving = ref(false);
 const jsonDrawer = ref(false);
 const jsonData = ref<JsonRule>();
 const jsonText = ref("");
-const jsonSelected = ref<Rule>();
 const jsonError = ref("");
 const confidence: Record<string, string> = {
   confirmed: "已确认",
@@ -44,13 +49,14 @@ const sectionNames: Record<string, string> = {
 async function load() {
   loading.value = true;
   try {
-    const result = await api<{ items: Rule[]; total: number }>(
-      "get",
-      "rules",
-      filter
-    );
+    const result = await api<{
+      items: Rule[];
+      total: number;
+      revision: number;
+    }>("get", "rules", { ...filter, profileId: props.profileId });
     rows.value = result.items;
     total.value = result.total;
+    revision.value = result.revision;
   } finally {
     loading.value = false;
   }
@@ -58,6 +64,10 @@ async function load() {
 function search() {
   filter.page = 1;
   load();
+}
+function changePageSize() {
+  localStorage.setItem("rules-page-size", String(filter.limit));
+  search();
 }
 function open(row: Rule) {
   selected.value = row;
@@ -75,6 +85,8 @@ async function save(row: Rule, parameter: Parameter, value: any) {
   saving.value = true;
   try {
     await api("put", "overrides", {
+      profileId: props.profileId,
+      revision: revision.value,
       section: row.section,
       id: row.id,
       path: parameter.path,
@@ -109,6 +121,8 @@ async function saveDraft(parameter: Parameter) {
 }
 async function reset(row: Rule, parameter: Parameter) {
   await api("delete", "overrides", {
+    profileId: props.profileId,
+    revision: revision.value,
     section: row.section,
     id: row.id,
     path: parameter.path
@@ -125,46 +139,57 @@ function setJson(result: JsonRule) {
   jsonText.value = JSON.stringify(result.document, null, 2);
   jsonError.value = "";
 }
-async function openJson(row: Rule) {
-  jsonSelected.value = row;
-  setJson(await api<JsonRule>("get", `rules/${row.section}/${row.id}/json`));
+async function openJson() {
+  setJson(
+    await api<JsonRule>("get", "config/json", { profileId: props.profileId })
+  );
   jsonDrawer.value = true;
 }
 async function reloadJson() {
-  if (jsonSelected.value) await openJson(jsonSelected.value);
+  await openJson();
 }
-async function saveJson(restore = false) {
-  if (!jsonSelected.value || !jsonData.value) return;
+async function saveJson() {
+  if (!jsonData.value) return;
   let document: any;
-  if (!restore) {
-    try {
-      document = JSON.parse(jsonText.value);
-    } catch (error) {
-      jsonError.value = `JSON 格式无效：${(error as Error).message}`;
-      return;
-    }
+  try {
+    document = JSON.parse(jsonText.value);
+  } catch (error) {
+    jsonError.value = `JSON 格式无效：${(error as Error).message}`;
+    return;
   }
   saving.value = true;
   try {
-    const row = jsonSelected.value;
     setJson(
-      await api<JsonRule>(
-        restore ? "delete" : "put",
-        `rules/${row.section}/${row.id}/json`,
-        { document, revision: jsonData.value.revision }
-      )
+      await api<JsonRule>("put", "config/json", {
+        profileId: props.profileId,
+        document,
+        revision: jsonData.value.revision
+      })
     );
-    ElMessage.success(restore ? "已恢复云端值" : "JSON 已保存");
+    ElMessage.success("JSON 已保存");
     await load();
   } finally {
     saving.value = false;
   }
 }
 onMounted(() => load().catch(() => {}));
+watch(
+  () => props.profileId,
+  () => {
+    drawer.value = jsonDrawer.value = false;
+    search();
+  }
+);
 </script>
 
 <template>
   <el-card shadow="never">
+    <template #header
+      ><div class="rule-header">
+        <el-button @click="emit('back')">返回版本配置</el-button
+        ><span>{{ profileName }} · 云控规则</span>
+      </div></template
+    >
     <div class="filters">
       <el-select
         v-model="filter.section"
@@ -190,11 +215,14 @@ onMounted(() => load().catch(() => {}));
       <el-button @click="search">搜索</el-button
       ><el-checkbox v-model="filter.overridden" @change="search"
         >已修改</el-checkbox
+      ><el-checkbox v-model="filter.parsed" @change="search"
+        >已解析</el-checkbox
       >
       <div class="spacer" />
-      <el-button @click="download('rules/export', 'rules.json')"
+      <el-button @click="download('rules/export', 'rules.json', { profileId })"
         >导出规则 JSON</el-button
-      ><el-button @click="download('config', 'initialize.json')"
+      ><el-button @click="openJson">编辑 JSON</el-button>
+      <el-button @click="download('config', 'initialize.json', { profileId })"
         >导出配置</el-button
       >
     </div>
@@ -242,12 +270,10 @@ onMounted(() => load().catch(() => {}));
           }}</span>
         </template></el-table-column
       >
-      <el-table-column label="操作" width="200" fixed="right"
+      <el-table-column label="操作" width="140" fixed="right"
         ><template #default="{ row }"
           ><el-button link type="primary" @click="open(row as Rule)"
             >配置</el-button
-          ><el-button link type="primary" @click="openJson(row as Rule)"
-            >编辑 JSON</el-button
           ><el-button
             v-if="row.section === 'feature_gates' && row.overridden"
             link
@@ -259,11 +285,13 @@ onMounted(() => load().catch(() => {}));
     </el-table>
     <el-pagination
       v-model:current-page="filter.page"
+      v-model:page-size="filter.limit"
       :total="total"
-      :page-size="filter.limit"
-      layout="total, prev, pager, next"
+      :page-sizes="pageSizes"
+      layout="total, sizes, prev, pager, next"
       class="pagination"
       @current-change="load"
+      @size-change="changePageSize"
     />
   </el-card>
   <el-drawer
@@ -341,7 +369,7 @@ onMounted(() => load().catch(() => {}));
   </el-drawer>
   <el-drawer
     v-model="jsonDrawer"
-    :title="`编辑 JSON · ${jsonSelected?.name || jsonSelected?.title || jsonSelected?.id}`"
+    :title="`编辑 JSON · ${profileName}`"
     size="min(920px, 96vw)"
     destroy-on-close
   >
@@ -350,7 +378,7 @@ onMounted(() => load().catch(() => {}));
         v-model="jsonText"
         :descriptions="jsonData.descriptions"
         :readonly="saving"
-        label="规则 JSON 编辑器"
+        label="云控配置 JSON 编辑器"
       />
       <el-alert
         v-if="jsonError"
@@ -362,9 +390,7 @@ onMounted(() => load().catch(() => {}));
     </template>
     <template #footer
       ><el-button :disabled="saving" @click="reloadJson">重新载入</el-button
-      ><el-button :disabled="saving" @click="saveJson(true)"
-        >恢复云端值</el-button
-      ><el-button type="primary" :loading="saving" @click="saveJson(false)"
+      ><el-button type="primary" :loading="saving" @click="saveJson"
         >保存 JSON</el-button
       ></template
     >
@@ -378,6 +404,11 @@ onMounted(() => load().catch(() => {}));
   gap: 12px;
   align-items: center;
   margin-bottom: 20px;
+}
+.rule-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
 .json-error {
   margin-top: 16px;

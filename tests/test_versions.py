@@ -57,7 +57,7 @@ def test_first_start_does_not_read_working_har_and_restart_keeps_edits(tmp_path,
     second.state.store.db.close()
 
 
-def test_exact_version_overrides_inclusive_range_and_falls_back(service):
+def test_exact_version_overrides_inclusive_range_and_uses_nearest(service):
     _, client, _ = service
     ranged = copy.deepcopy(CONFIG)
     ranged["feature_gates"]["101"]["value"] = True
@@ -65,7 +65,7 @@ def test_exact_version_overrides_inclusive_range_and_falls_back(service):
     exact = add_profile(client, version="26.10.0")
     for version, profile, enabled in [
         ("26.9", range_profile, True), ("26.11", range_profile, True),
-        ("26.10", exact, False), ("26.12", {"id": "default"}, False),
+        ("26.10", exact, False), ("26.12", range_profile, True),
     ]:
         response = client.post("/v1/initialize", json={"user": {"appVersion": version}})
         response.raise_for_status()

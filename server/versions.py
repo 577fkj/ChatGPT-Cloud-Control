@@ -51,7 +51,36 @@ def select_profile(profiles, version):
         if profile.get("maxVersion") and parsed > parse_version(profile["maxVersion"]):
             continue
         return profile
-    return None
+    if not enabled:
+        return None
+    boundaries = [(profile, parse_version(profile["version"] or (
+        profile["minVersion"] if profile.get("minVersion") and parsed < parse_version(profile["minVersion"])
+        else profile["maxVersion"]))) for profile in enabled]
+    base = max(part for parts in [parsed, *(bound for _, bound in boundaries)] for part in parts) + 1
+    base = max(base, 2)
+
+    def number(parts):
+        result = 0
+        for part in parts:
+            result = result * base + part
+        return result
+
+    current = number(parsed)
+    return min(boundaries, key=lambda item: (abs(number(item[1]) - current), -number(item[1]),
+                                            not bool(item[0].get("version")), item[0]["id"]))[0]
+
+
+def profile_match(profile, version):
+    if profile is None or version is None:
+        return "default"
+    parsed = parse_version(version)
+    if profile.get("version"):
+        return "exact" if parse_version(profile["version"]) == parsed else "nearest"
+    if profile.get("minVersion") and parsed < parse_version(profile["minVersion"]):
+        return "nearest"
+    if profile.get("maxVersion") and parsed > parse_version(profile["maxVersion"]):
+        return "nearest"
+    return "range"
 
 
 def validate_profile(value, profiles, profile_id=None):
