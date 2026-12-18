@@ -1,0 +1,43 @@
+# ChatGPT Desktop AB 配置服务
+
+首次启动自动生成默认启用配置，并生成 CA 和域名证书。
+
+## 启动
+
+```powershell
+.\start.ps1
+```
+
+后台：`http://127.0.0.1:8080`。账号：`admin`。随机密码显示在启动输出中。
+
+## Docker
+
+镜像：`ghcr.io/577fkj/chatgpt-cloud-control:latest`。
+
+```powershell
+docker compose pull
+docker compose up -d
+docker compose logs app
+```
+
+本地构建：`docker compose up -d --build`。
+
+后台端口为 `8080`，HTTPS 端口为 `443`；可通过 `.env.example` 修改。SQLite 和证书保存在 `ab-data` 数据卷中。
+
+## 客户端
+
+下载并信任后台提供的 CA，将 `ab.chatgpt.com:443` 指向服务地址。
+
+## 管理
+
+- 请求记录按版本分别保存，默认每个版本 10 份，可调整数量；版本号从高到低排序。
+- 版本配置支持指定版本或包含边界的版本范围，指定版本优先匹配。
+- 重放可替换配置或新增版本配置；替换显示 JSON diff，支持选择本地或云端值。
+- JSON key 悬停显示字段说明和数值预览。
+- 后台设置可修改密码，保存后立即生效并要求重新登录；密码持久化保存。
+
+## 测试
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests
+```

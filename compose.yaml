@@ -1,0 +1,24 @@
+name: chatgpt-cloud-control
+
+services:
+  app:
+    image: ${AB_IMAGE:-ghcr.io/577fkj/chatgpt-cloud-control:latest}
+    build:
+      context: .
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_BIND_ADDRESS:-127.0.0.1}:${ADMIN_PORT:-8080}:8080"
+      - "${TLS_BIND_ADDRESS:-0.0.0.0}:${TLS_PORT:-443}:8443"
+    volumes:
+      - ab-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  ab-data:

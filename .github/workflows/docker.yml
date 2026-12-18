@@ -1,0 +1,92 @@
+name: Docker
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      PUBLISH: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@10.28.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm --dir admin install --lockfile=false --verify-store-integrity=false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test service and analysis
+        run: python -m pytest -q tests
+      - uses: docker/setup-buildx-action@v4
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: ab-cloud-control:ci
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+      - name: Test container
+        run: python tests/check_container.py --image ab-cloud-control:ci
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish image
+        if: env.PUBLISH == 'true'
+        run: |
+          $image = "ghcr.io/$($env:GITHUB_REPOSITORY.ToLowerInvariant())"
+          $tags = @("build-$($env:GITHUB_RUN_NUMBER)-$($env:GITHUB_RUN_ATTEMPT)")
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $version = $env:GITHUB_REF_NAME -replace '^v', ''
+            if ($version -notmatch '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$') { throw 'Invalid image version' }
+            $tags += $version
+          } else {
+            $tags += 'latest'
+          }
+          foreach ($tag in $tags) {
+            docker tag ab-cloud-control:ci "${image}:$tag"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            docker push "${image}:$tag"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          "Published: $image ($($tags -join ', '))" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
