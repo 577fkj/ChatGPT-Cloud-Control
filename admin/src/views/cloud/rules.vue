@@ -35,6 +35,8 @@ const jsonDrawer = ref(false);
 const jsonData = ref<JsonRule>();
 const jsonText = ref("");
 const jsonError = ref("");
+const loadingJson = ref(false);
+const exporting = ref("");
 const confidence: Record<string, string> = {
   confirmed: "已确认",
   parameters: "参数解析",
@@ -82,6 +84,7 @@ function open(row: Rule) {
   drawer.value = true;
 }
 async function save(row: Rule, parameter: Parameter, value: any) {
+  if (saving.value) return;
   saving.value = true;
   try {
     await api("put", "overrides", {
@@ -120,19 +123,26 @@ async function saveDraft(parameter: Parameter) {
   if (selected.value) await save(selected.value, parameter, value);
 }
 async function reset(row: Rule, parameter: Parameter) {
-  await api("delete", "overrides", {
-    profileId: props.profileId,
-    revision: revision.value,
-    section: row.section,
-    id: row.id,
-    path: parameter.path
-  });
-  ElMessage.success("已恢复云端值");
-  await load();
-  const updated = rows.value.find(
-    r => r.id === row.id && r.section === row.section
-  );
-  if (updated && drawer.value) open(updated);
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await api("delete", "overrides", {
+      profileId: props.profileId,
+      revision: revision.value,
+      section: row.section,
+      id: row.id,
+      path: parameter.path
+    });
+    ElMessage.success("已恢复云端值");
+    await load();
+    const updated = rows.value.find(
+      r => r.id === row.id && r.section === row.section
+    );
+    if (updated && drawer.value) open(updated);
+  } catch {
+  } finally {
+    saving.value = false;
+  }
 }
 function setJson(result: JsonRule) {
   jsonData.value = result;
@@ -140,15 +150,37 @@ function setJson(result: JsonRule) {
   jsonError.value = "";
 }
 async function openJson() {
-  setJson(
-    await api<JsonRule>("get", "config/json", { profileId: props.profileId })
-  );
-  jsonDrawer.value = true;
+  if (loadingJson.value) return;
+  loadingJson.value = true;
+  try {
+    setJson(
+      await api<JsonRule>("get", "config/json", { profileId: props.profileId })
+    );
+    jsonDrawer.value = true;
+  } catch {
+  } finally {
+    loadingJson.value = false;
+  }
+}
+async function exportJson(type: string) {
+  if (exporting.value) return;
+  exporting.value = type;
+  try {
+    await download(
+      type === "rules" ? "rules/export" : "config",
+      type === "rules" ? "rules.json" : "initialize.json",
+      { profileId: props.profileId }
+    );
+  } catch {
+  } finally {
+    exporting.value = "";
+  }
 }
 async function reloadJson() {
   await openJson();
 }
 async function saveJson() {
+  if (saving.value || loadingJson.value) return;
   if (!jsonData.value) return;
   let document: any;
   try {
@@ -212,17 +244,23 @@ watch(
         @keyup.enter="search"
         @clear="search"
       />
-      <el-button @click="search">搜索</el-button
+      <el-button :loading="loading" @click="search">搜索</el-button
       ><el-checkbox v-model="filter.overridden" @change="search"
         >已修改</el-checkbox
       ><el-checkbox v-model="filter.parsed" @change="search"
         >已解析</el-checkbox
       >
       <div class="spacer" />
-      <el-button @click="download('rules/export', 'rules.json', { profileId })"
+      <el-button
+        :loading="exporting === 'rules'"
+        :disabled="!!exporting && exporting !== 'rules'"
+        @click="exportJson('rules')"
         >导出规则 JSON</el-button
-      ><el-button @click="openJson">编辑 JSON</el-button>
-      <el-button @click="download('config', 'initialize.json', { profileId })"
+      ><el-button :loading="loadingJson" @click="openJson">编辑 JSON</el-button>
+      <el-button
+        :loading="exporting === 'config'"
+        :disabled="!!exporting && exporting !== 'config'"
+        @click="exportJson('config')"
         >导出配置</el-button
       >
     </div>
@@ -343,10 +381,12 @@ watch(
             <el-button
               v-if="parameter.type !== 'boolean'"
               type="primary"
+              :loading="saving"
               @click="saveDraft(parameter)"
               >保存</el-button
             ><el-button
               v-if="parameter.overridden"
+              :loading="saving"
               @click="reset(selected, parameter)"
               >恢复</el-button
             >
@@ -369,6 +409,7 @@ watch(
   </el-drawer>
   <el-drawer
     v-model="jsonDrawer"
+    class="json-drawer"
     :title="`编辑 JSON · ${profileName}`"
     size="min(920px, 96vw)"
     destroy-on-close
@@ -377,8 +418,9 @@ watch(
       <JsonEditor
         v-model="jsonText"
         :descriptions="jsonData.descriptions"
-        :readonly="saving"
+        :readonly="saving || loadingJson"
         label="云控配置 JSON 编辑器"
+        fill
       />
       <el-alert
         v-if="jsonError"
@@ -389,7 +431,8 @@ watch(
       />
     </template>
     <template #footer
-      ><el-button :disabled="saving" @click="reloadJson">重新载入</el-button
+      ><el-button :loading="loadingJson" :disabled="saving" @click="reloadJson"
+        >重新载入</el-button
       ><el-button type="primary" :loading="saving" @click="saveJson"
         >保存 JSON</el-button
       ></template

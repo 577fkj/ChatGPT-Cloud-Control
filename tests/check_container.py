@@ -113,6 +113,22 @@ def run(image):
         check_direct_https(name)
 
         token = login(base, name)
+        try:
+            request(base, "/api/certificates/regenerate", {}, token)
+        except urllib.error.HTTPError as error:
+            assert error.code == 400
+        else:
+            raise AssertionError("CA regeneration allowed without confirmation")
+        assert request(base, "/ca.crt") == ca
+        request(base, "/api/certificates/regenerate", {"confirmed": True}, token)
+        ca = request(base, "/ca.crt")
+        check_direct_https(name)
+        try:
+            with socket.create_connection((host, int(port)), timeout=10) as connection:
+                with context.wrap_socket(connection, server_hostname="ab.chatgpt.com"):
+                    raise AssertionError("Old CA verified the regenerated certificate")
+        except ssl.SSLCertVerificationError:
+            pass
         defaults = json.loads(request(base, "/api/config", token=token))
         assert len(defaults["feature_gates"]) > 1000
         assert defaults["layer_configs"]["3902942138"]["value"]["memories"] is True
@@ -135,6 +151,19 @@ def run(image):
         selected["feature_gates"]["101"]["value"] = True
         profile = json.loads(request(base, "/api/version-configs", {
             "name": "Container version", "version": "26.10", "config": selected}, token))
+        backup = json.loads(request(base, f"/api/version-configs/export?profileId={profile['id']}", token=token))
+        assert backup["schemaVersion"] == 1 and backup["kind"] == "version-configs"
+        assert len(backup["profiles"]) == 1
+        assert backup["profiles"][0]["config"] == selected
+        assert len(json.loads(request(base, "/api/version-configs/export", token=token))["profiles"]) == 3
+        backup["profiles"][0].update(name="Imported container version", version="26.30")
+        imported = json.loads(request(base, "/api/version-configs/import", {"document": backup, "mode": "add"}, token))
+        assert imported["imported"] == 1
+        imported_id = imported["items"][0]["id"]
+        replaced = json.loads(request(base, "/api/version-configs/import", {"document": backup, "mode": "replace"}, token))
+        assert replaced["items"][0]["id"] == imported_id
+        assert replaced["items"][0]["revision"] == 2
+        request(base, f"/api/version-configs/{imported_id}", {"revision": 2}, token, method="DELETE")
         for index in range(12):
             for version in ("26.9", "26.10"):
                 result = json.loads(request(base, "/v1/initialize", {"user": {"appVersion": version, "custom": {"index": index}}}))

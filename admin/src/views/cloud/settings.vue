@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import { api, date, type Network } from "@/api/cloud";
 import { useUserStoreHook } from "@/store/modules/user";
+import { networkError } from "@/utils/network-error";
 
 defineOptions({ name: "UpstreamSettings" });
 const form = reactive<Network>({
@@ -15,6 +16,8 @@ const form = reactive<Network>({
 const update = ref<any>({});
 const version = ref("");
 const busy = ref(false);
+const busyAction = ref("");
+const loading = ref(false);
 const githubToken = ref("");
 const clearToken = ref(false);
 const password = reactive({ current: "", new: "", confirm: "" });
@@ -52,42 +55,64 @@ async function saveSettings() {
   clearToken.value = false;
 }
 async function load() {
-  const [settings, status] = await Promise.all([
-    api("get", "settings"),
-    api("get", "status")
-  ]);
-  Object.assign(form, settings);
-  update.value = status.update;
-  version.value = status.catalogVersion;
+  loading.value = true;
+  try {
+    const [settings, status] = await Promise.all([
+      api("get", "settings"),
+      api("get", "status")
+    ]);
+    Object.assign(form, settings);
+    update.value = status.update;
+    version.value = status.catalogVersion;
+  } finally {
+    loading.value = false;
+  }
 }
 async function save() {
+  if (busy.value) return;
+  busyAction.value = "save";
   busy.value = true;
   try {
     await saveSettings();
     ElMessage.success("已保存");
   } finally {
     busy.value = false;
+    busyAction.value = "";
   }
 }
 async function check(apply: boolean) {
+  if (busy.value) return;
+  busyAction.value = apply ? "update" : "check";
   busy.value = true;
   try {
     await saveSettings();
-    update.value = await api("post", "rules/check-update", { apply });
+    update.value = await api(
+      "post",
+      "rules/check-update",
+      { apply },
+      { silent: true }
+    );
     if (apply) {
       version.value = update.value.currentVersion;
       ElMessage.success("规则目录已更新");
     }
+  } catch (error) {
+    update.value = {
+      ...update.value,
+      checkedAt: Date.now() / 1000,
+      error: networkError(error)
+    };
   } finally {
     busy.value = false;
+    busyAction.value = "";
   }
 }
 onMounted(() => load().catch(() => {}));
 </script>
 
 <template>
-  <el-card shadow="never" class="settings-card">
-    <el-form label-position="top" :disabled="busy">
+  <el-card v-loading="loading" shadow="never" class="settings-card">
+    <el-form label-position="top" :disabled="busy || loading">
       <el-form-item label="代理地址"
         ><el-input
           v-model="form.proxy"
@@ -129,10 +154,17 @@ onMounted(() => load().catch(() => {}));
         >删除已保存的 Token</el-checkbox
       >
       <div class="actions">
-        <el-button type="primary" :loading="busy" @click="save">保存</el-button
-        ><el-button :disabled="!form.githubRepo" @click="check(false)"
+        <el-button type="primary" :loading="busyAction === 'save'" @click="save"
+          >保存</el-button
+        ><el-button
+          :loading="busyAction === 'check'"
+          :disabled="!form.githubRepo"
+          @click="check(false)"
           >检查更新</el-button
-        ><el-button v-if="update.available" @click="check(true)"
+        ><el-button
+          v-if="update.available"
+          :loading="busyAction === 'update'"
+          @click="check(true)"
           >更新规则目录</el-button
         >
       </div>
@@ -151,12 +183,7 @@ onMounted(() => load().catch(() => {}));
         >每 6 小时</el-descriptions-item
       >
     </el-descriptions>
-    <el-alert
-      v-if="update.error"
-      :title="update.error"
-      type="error"
-      :closable="false"
-    />
+    <pre v-if="update.error" class="update-error">{{ update.error }}</pre>
   </el-card>
   <el-card shadow="never" class="settings-card password-card">
     <template #header>修改密码</template>
@@ -217,5 +244,13 @@ onMounted(() => load().catch(() => {}));
 }
 .actions .el-button + .el-button {
   margin-left: 0;
+}
+.update-error {
+  margin-top: 16px;
+  max-height: 400px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--el-color-danger);
 }
 </style>

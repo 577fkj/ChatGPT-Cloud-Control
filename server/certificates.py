@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import secrets
+import tempfile
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -57,3 +58,34 @@ def ensure_certificates(directory: Path):
     return {"ca": root_path, "cert": leaf_path, "key": leaf_key_path,
             "expires": x509.load_pem_x509_certificate(leaf_path.read_bytes()).not_valid_after_utc.isoformat(),
             "caExpires": ca.not_valid_after_utc.isoformat()}
+
+
+def regenerate_certificates(directory: Path, context=None):
+    directory = directory.resolve()
+    filenames = ("ca.key", "ab.chatgpt.com.key", "ab.chatgpt.com.crt", "ca.crt")
+    previous = {name: (directory / name).read_bytes() for name in filenames}
+    with tempfile.TemporaryDirectory(prefix=".ca-", dir=directory.parent) as temporary:
+        staged = Path(temporary)
+        ensure_certificates(staged)
+        try:
+            for name in filenames:
+                (staged / name).replace(directory / name)
+            if context is not None:
+                context.load_cert_chain(str(directory / "ab.chatgpt.com.crt"), str(directory / "ab.chatgpt.com.key"))
+            return ensure_certificates(directory)
+        except Exception:
+            for name, content in previous.items():
+                restore = staged / ("restore-" + name)
+                restore.write_bytes(content)
+                restore.replace(directory / name)
+            if context is not None:
+                context.load_cert_chain(str(directory / "ab.chatgpt.com.crt"), str(directory / "ab.chatgpt.com.key"))
+            raise
+
+
+def tls_context_factory(app):
+    def factory(config, create_context):
+        context = create_context()
+        app.state.tls_context = context
+        return context
+    return factory

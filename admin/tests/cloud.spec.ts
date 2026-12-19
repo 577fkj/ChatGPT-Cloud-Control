@@ -83,7 +83,7 @@ test("管理后台保存配置、恢复配置并下载证书", async ({ page, re
   await expect(page.getByText("已保存", { exact: true })).toBeVisible();
   await page.getByText("证书", { exact: true }).first().click();
   const download = page.waitForEvent("download");
-  await page.getByRole("link", { name: "下载 CA 证书", exact: true }).click();
+  await page.getByRole("button", { name: "下载 CA 证书", exact: true }).click();
   expect((await download).suggestedFilename()).toBe("ab-local-ca.crt");
   await page.evaluate(() => {
     document.cookie = `authorized-token=${encodeURIComponent(JSON.stringify({ accessToken: "expired", refreshToken: "expired", expires: 0 }))}; path=/`;

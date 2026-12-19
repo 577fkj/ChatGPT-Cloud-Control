@@ -5,6 +5,7 @@ from pathlib import Path
 import uvicorn
 
 from .app import ROOT, create_app
+from .certificates import tls_context_factory
 
 
 async def run(options):
@@ -19,7 +20,8 @@ async def run(options):
         await admin.serve()
         return
     tls = uvicorn.Server(uvicorn.Config(app, host=options.host, port=options.tls_port,
-            ssl_certfile=str(certificates["cert"]), ssl_keyfile=str(certificates["key"]), access_log=False, lifespan="off"))
+            ssl_certfile=str(certificates["cert"]), ssl_keyfile=str(certificates["key"]),
+            ssl_context_factory=tls_context_factory(app), access_log=False, lifespan="off"))
     print(f"initialize HTTPS 端口：{options.tls_port}")
     await asyncio.gather(admin.serve(), tls.serve())
 

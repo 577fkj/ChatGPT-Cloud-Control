@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { api } from "@/api/cloud";
+import { api, download } from "@/api/cloud";
 import JsonEditor from "@/components/JsonEditor/index.vue";
 import CloudRules from "./rules.vue";
 
@@ -47,6 +47,76 @@ const editingId = ref("");
 const revision = ref(0);
 const jsonText = ref("");
 const jsonError = ref("");
+const importDialog = ref(false);
+const importText = ref("");
+const importMode = ref("add");
+const importError = ref("");
+const importing = ref(false);
+const importFile = ref<HTMLInputElement>();
+const readingImport = ref(false);
+const opening = ref("");
+const exporting = ref("");
+const removing = ref("");
+async function readImport(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (file.size > 128 * 1024 * 1024) {
+    ElMessage.error("JSON 文件不能超过 128 MiB");
+    return;
+  }
+  try {
+    readingImport.value = true;
+    const text = await file.text();
+    JSON.parse(text);
+    importText.value = text;
+    importMode.value = "add";
+    importError.value = "";
+    importDialog.value = true;
+  } catch (error) {
+    ElMessage.error((error as Error).message);
+  } finally {
+    readingImport.value = false;
+  }
+}
+async function importConfigs() {
+  if (importing.value) return;
+  try {
+    JSON.parse(importText.value);
+  } catch (error) {
+    importError.value = (error as Error).message;
+    return;
+  }
+  importing.value = true;
+  try {
+    const result = await api("post", "version-configs/import", {
+      document: importText.value,
+      mode: importMode.value
+    });
+    importDialog.value = false;
+    ElMessage.success(`已导入 ${result.imported} 份版本配置`);
+    await load();
+  } finally {
+    importing.value = false;
+  }
+}
+async function exportConfigs(row?: Profile) {
+  if (exporting.value) return;
+  exporting.value = row?.id ?? "all";
+  try {
+    await download(
+      "version-configs/export",
+      row
+        ? `version-${row.version || `${row.minVersion || "min"}-${row.maxVersion || "max"}`}.json`
+        : "version-configs.json",
+      row ? { profileId: row.id } : undefined
+    );
+  } catch {
+  } finally {
+    exporting.value = "";
+  }
+}
 const form = reactive({
   name: "",
   enabled: true,
@@ -54,42 +124,53 @@ const form = reactive({
   minVersion: "",
   maxVersion: ""
 });
+let loadSequence = 0;
 async function load() {
+  const sequence = ++loadSequence;
   loading.value = true;
   try {
     const result = await api<{
       items: Profile[];
       clients: typeof clients.value;
     }>("get", "version-configs");
+    if (sequence !== loadSequence) return;
     rows.value = result.items;
     clients.value = result.clients;
   } finally {
-    loading.value = false;
+    if (sequence === loadSequence) loading.value = false;
   }
 }
 async function open(row?: Profile) {
-  jsonError.value = "";
-  editingId.value = row?.id ?? "";
-  const profile = row
-    ? await api<Profile>("get", `version-configs/${row.id}`)
-    : undefined;
-  Object.assign(form, {
-    name: profile?.name ?? "",
-    enabled: profile?.enabled ?? true,
-    version: profile?.version ?? "",
-    minVersion: profile?.minVersion ?? "",
-    maxVersion: profile?.maxVersion ?? ""
-  });
-  revision.value = profile?.revision ?? 0;
-  mode.value = profile?.minVersion || profile?.maxVersion ? "range" : "exact";
-  jsonText.value = JSON.stringify(
-    profile?.config ?? (await api("get", "config")),
-    null,
-    2
-  );
-  dialog.value = true;
+  if (opening.value) return;
+  opening.value = row?.id ?? "new";
+  try {
+    jsonError.value = "";
+    editingId.value = row?.id ?? "";
+    const profile = row
+      ? await api<Profile>("get", `version-configs/${row.id}`)
+      : undefined;
+    Object.assign(form, {
+      name: profile?.name ?? "",
+      enabled: profile?.enabled ?? true,
+      version: profile?.version ?? "",
+      minVersion: profile?.minVersion ?? "",
+      maxVersion: profile?.maxVersion ?? ""
+    });
+    revision.value = profile?.revision ?? 0;
+    mode.value = profile?.minVersion || profile?.maxVersion ? "range" : "exact";
+    jsonText.value = JSON.stringify(
+      profile?.config ?? (await api("get", "config")),
+      null,
+      2
+    );
+    dialog.value = true;
+  } catch {
+  } finally {
+    opening.value = "";
+  }
 }
 async function save() {
+  if (saving.value) return;
   let config: any;
   try {
     config = JSON.parse(jsonText.value);
@@ -122,8 +203,17 @@ async function save() {
   }
 }
 async function remove(row: Profile) {
-  await api("delete", `version-configs/${row.id}`, { revision: row.revision });
-  await load();
+  if (removing.value) return;
+  removing.value = row.id;
+  try {
+    await api("delete", `version-configs/${row.id}`, {
+      revision: row.revision
+    });
+    await load();
+  } catch {
+  } finally {
+    removing.value = "";
+  }
 }
 onMounted(load);
 </script>
@@ -140,8 +230,23 @@ onMounted(load);
       ><div class="toolbar">
         <span>版本配置</span>
         <div>
-          <el-button @click="load">刷新</el-button
-          ><el-button type="primary" @click="open()">新增</el-button>
+          <el-button :loading="readingImport" @click="importFile?.click()"
+            >导入 JSON</el-button
+          >
+          <el-button
+            :loading="exporting === 'all'"
+            :disabled="!!exporting && exporting !== 'all'"
+            @click="exportConfigs()"
+            >导出全部 JSON</el-button
+          >
+          <el-button :loading="loading" @click="load">刷新</el-button
+          ><el-button
+            type="primary"
+            :loading="opening === 'new'"
+            :disabled="!!opening && opening !== 'new'"
+            @click="open()"
+            >新增</el-button
+          >
         </div>
       </div></template
     >
@@ -160,14 +265,31 @@ onMounted(load);
           }}</el-tag></template
         ></el-table-column
       >
-      <el-table-column label="操作" width="230"
+      <el-table-column label="操作" width="320"
         ><template #default="{ row }"
           ><el-button link type="primary" @click="showRules(row as Profile)"
             >云控规则</el-button
           >
-          <el-button link type="primary" @click="open(row as Profile)"
+          <el-button
+            link
+            type="primary"
+            :loading="opening === row.id"
+            :disabled="!!opening && opening !== row.id"
+            @click="open(row as Profile)"
             >编辑</el-button
-          ><el-button link type="danger" @click="remove(row as Profile)"
+          ><el-button
+            link
+            type="primary"
+            :loading="exporting === row.id"
+            :disabled="!!exporting && exporting !== row.id"
+            @click="exportConfigs(row as Profile)"
+            >导出 JSON</el-button
+          ><el-button
+            link
+            type="danger"
+            :loading="removing === row.id"
+            :disabled="!!removing && removing !== row.id"
+            @click="remove(row as Profile)"
             >删除</el-button
           ></template
         ></el-table-column
@@ -186,13 +308,22 @@ onMounted(load);
       >
     </el-table>
   </el-card>
+  <input
+    ref="importFile"
+    type="file"
+    accept=".json,application/json"
+    hidden
+    @change="readImport"
+  />
   <el-dialog
     v-model="dialog"
     :title="editingId ? '编辑版本配置' : '新增版本配置'"
     width="min(1100px, 96vw)"
+    class="json-dialog"
+    top="4vh"
     destroy-on-close
   >
-    <el-form label-position="top">
+    <el-form label-position="top" class="version-form">
       <div class="fields">
         <el-form-item label="名称"
           ><el-input v-model="form.name" /></el-form-item
@@ -218,8 +349,8 @@ onMounted(load);
           ><el-input v-model="form.maxVersion" clearable
         /></el-form-item>
       </div>
-      <el-form-item label="配置 JSON"
-        ><JsonEditor v-model="jsonText" label="版本配置 JSON"
+      <el-form-item label="配置 JSON" class="config-field"
+        ><JsonEditor v-model="jsonText" label="版本配置 JSON" fill
       /></el-form-item>
       <el-alert
         v-if="jsonError"
@@ -231,6 +362,34 @@ onMounted(load);
     <template #footer
       ><el-button type="primary" :loading="saving" @click="save"
         >保存</el-button
+      ></template
+    >
+  </el-dialog>
+  <el-dialog
+    v-model="importDialog"
+    title="导入版本配置"
+    width="min(1100px, 96vw)"
+    top="4vh"
+    class="json-dialog"
+    destroy-on-close
+    :close-on-click-modal="!importing"
+  >
+    <div class="import-content">
+      <el-radio-group v-model="importMode">
+        <el-radio-button value="add">新增</el-radio-button>
+        <el-radio-button value="replace">替换相同版本</el-radio-button>
+      </el-radio-group>
+      <JsonEditor v-model="importText" label="导入版本配置 JSON" fill />
+      <el-alert
+        v-if="importError"
+        :title="importError"
+        type="error"
+        :closable="false"
+      />
+    </div>
+    <template #footer
+      ><el-button type="primary" :loading="importing" @click="importConfigs"
+        >导入</el-button
       ></template
     >
   </el-dialog>
@@ -249,6 +408,26 @@ onMounted(load);
 }
 .clients {
   margin-top: 24px;
+}
+.version-form,
+.import-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.import-content {
+  gap: 16px;
+}
+.version-form .config-field {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.config-field :deep(.el-form-item__content) {
+  flex: 1;
+  min-height: 0;
 }
 @media (max-width: 600px) {
   .fields {

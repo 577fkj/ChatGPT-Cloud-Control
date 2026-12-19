@@ -14,11 +14,13 @@ const props = withDefaults(
     changedPaths?: string[][];
     side?: "local" | "cloud";
     label?: string;
+    fill?: boolean;
   }>(),
   {
     descriptions: () => ({}),
     changedPaths: () => [],
     readonly: false,
+    fill: false,
     label: "JSON 编辑器"
   }
 );
@@ -162,8 +164,6 @@ onMounted(() => {
             fontSize: "12px"
           },
           ".cm-scroller": {
-            maxHeight: "480px",
-            minHeight: "180px",
             fontFamily: "Consolas, monospace"
           },
           ".cm-gutters": {
@@ -222,12 +222,33 @@ watch(
 onBeforeUnmount(() => view?.destroy());
 </script>
 
-<template><div ref="host" class="json-editor" /></template>
+<template>
+  <div ref="host" class="json-editor" :class="{ 'json-editor-fill': fill }" />
+</template>
 
 <style scoped>
 .json-editor {
+  width: 100%;
+  min-width: 0;
   overflow: hidden;
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
+}
+.json-editor :deep(.cm-scroller) {
+  min-height: 180px;
+  max-height: 480px;
+  overflow: auto;
+}
+.json-editor-fill {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+}
+.json-editor-fill :deep(.cm-editor) {
+  height: 100%;
+}
+.json-editor-fill :deep(.cm-scroller) {
+  min-height: 0;
+  max-height: none;
 }
 </style>

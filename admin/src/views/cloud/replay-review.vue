@@ -154,6 +154,7 @@ async function apply() {
           :changed-paths="row.changes.map(change => change.path)"
           side="local"
           readonly
+          fill
           :label="`${row.id} 本地 JSON`"
         />
         <div v-else class="missing">无此配置</div>
@@ -167,6 +168,7 @@ async function apply() {
           :changed-paths="row.changes.map(change => change.path)"
           side="cloud"
           readonly
+          fill
           :label="`${row.id} 云端 JSON`"
         />
         <div v-else class="missing">无此配置</div>
@@ -230,6 +232,9 @@ code {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 16px;
+}
+.diff-panels .json-editor {
+  height: clamp(180px, 30vh, 360px);
 }
 .panel-title {
   margin-bottom: 8px;

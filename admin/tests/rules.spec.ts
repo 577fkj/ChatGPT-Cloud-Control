@@ -44,8 +44,11 @@ test("版本内规则管理、分页、已解析筛选和 HAR 导出", async ({
   await expect(
     page.getByRole("button", { name: "导入 HAR", exact: true })
   ).toHaveCount(0);
-  await page.getByText("全部版本", { exact: true }).click();
-  await page.getByRole("option", { name: "29 (1)", exact: true }).click();
+  await page
+    .locator(".el-table__row")
+    .filter({ hasText: /^29/ })
+    .getByRole("button", { name: "查看请求", exact: true })
+    .click();
   const downloadEvent = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出 HAR", exact: true }).click();
   const downloaded = await downloadEvent;

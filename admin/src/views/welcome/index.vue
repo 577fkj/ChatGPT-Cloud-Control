@@ -4,14 +4,26 @@ import { ElMessage } from "element-plus";
 import { api, date, download, type ReplayReview } from "@/api/cloud";
 import ReplayReviewPanel from "@/views/cloud/replay-review.vue";
 import JsonEditor from "@/components/JsonEditor/index.vue";
+import { networkError } from "@/utils/network-error";
 
 defineOptions({ name: "Welcome" });
 const rows = ref<any[]>([]);
-const versions = ref<{ version: string; count: number }[]>([]);
+const versions = ref<{ version: string; count: number; lastSeen: number }[]>(
+  []
+);
 const version = ref("");
 const retention = ref(10);
 const status = ref<any>({ counts: {} });
 const loading = ref(false);
+const errorDialog = ref(false);
+const errorText = ref("");
+const openingDetail = ref("");
+const openingReplay = ref(0);
+const openingReview = ref(false);
+const exportingHar = ref(false);
+const savingRetention = ref(false);
+let refreshSequence = 0;
+let refreshing = false;
 const detail = ref<any>();
 const drawer = ref(false);
 const detailTab = ref("decoded");
@@ -27,54 +39,135 @@ const newVersion = ref("");
 const newName = ref("");
 const newEnabled = ref(true);
 let timer: ReturnType<typeof setInterval>;
-async function refresh() {
-  loading.value = true;
+function interacting() {
+  return (
+    drawer.value ||
+    replayDialog.value ||
+    reviewDialog.value ||
+    errorDialog.value ||
+    openingDetail.value ||
+    openingReplay.value ||
+    openingReview.value ||
+    exportingHar.value ||
+    savingRetention.value ||
+    document.activeElement?.matches("input, textarea, [contenteditable=true]")
+  );
+}
+function retainRows<T extends Record<string, any>>(
+  current: T[],
+  incoming: T[],
+  key: string
+): T[] {
+  const existing = new Map(current.map(row => [row[key], row]));
+  return incoming.map(row => {
+    const previous = existing.get(row[key]);
+    return previous ? Object.assign(previous, row) : row;
+  });
+}
+async function refresh(background = false) {
+  if (background && (refreshing || interacting())) return;
+  const sequence = ++refreshSequence;
+  const selectedVersion = version.value;
+  refreshing = true;
+  if (!background) loading.value = true;
   try {
     const result = await Promise.all([
-      api("get", "requests", { version: version.value }),
-      api("get", "status"),
-      api("get", "request-versions"),
-      api("get", "request-retention")
+      selectedVersion
+        ? api(
+            "get",
+            "requests",
+            { version: selectedVersion },
+            { silent: background }
+          )
+        : Promise.resolve([]),
+      api("get", "status", undefined, { silent: background }),
+      api("get", "request-versions", undefined, { silent: background }),
+      api("get", "request-retention", undefined, { silent: background })
     ]);
-    rows.value = result[0];
+    if (
+      sequence !== refreshSequence ||
+      selectedVersion !== version.value ||
+      (background && interacting())
+    )
+      return;
+    rows.value = retainRows(rows.value, result[0], "id");
     status.value = result[1];
-    versions.value = result[2].items;
+    versions.value = retainRows(versions.value, result[2].items, "version");
     retention.value = result[3].perVersion;
   } finally {
-    loading.value = false;
+    if (sequence === refreshSequence) {
+      loading.value = false;
+      refreshing = false;
+    }
   }
 }
-async function saveRetention(value: number) {
-  await api("put", "request-retention", { perVersion: value });
+async function selectVersion(value: string) {
+  version.value = value;
+  rows.value = [];
   await refresh();
 }
+function showError(value: any) {
+  errorText.value = networkError(value);
+  errorDialog.value = true;
+}
+async function saveRetention(value: number) {
+  if (savingRetention.value) return;
+  savingRetention.value = true;
+  try {
+    await api("put", "request-retention", { perVersion: value });
+    await refresh();
+  } catch {
+  } finally {
+    savingRetention.value = false;
+  }
+}
 async function showDetail(row: any, tab = "decoded") {
-  detail.value = await api("get", `requests/${row.id}`);
-  detailTab.value = tab;
-  drawer.value = true;
+  if (openingDetail.value) return;
+  openingDetail.value = `${row.id}/${tab}`;
+  try {
+    detail.value = await api("get", `requests/${row.id}`);
+    detailTab.value = tab;
+    drawer.value = true;
+  } catch {
+  } finally {
+    openingDetail.value = "";
+  }
 }
 async function openReplay(row: any) {
-  const network = await api("get", "settings");
-  proxy.value = network.proxy;
-  upstreamIp.value = network.upstreamIp;
-  replayId.value = row.id;
-  replayMode.value = "replace";
-  newVersion.value = row.clientVersion === "unknown" ? "" : row.clientVersion;
-  newName.value = `版本 ${newVersion.value}`;
-  newEnabled.value = true;
-  replayDialog.value = true;
+  if (openingReplay.value) return;
+  openingReplay.value = row.id;
+  try {
+    const network = await api("get", "settings");
+    proxy.value = network.proxy;
+    upstreamIp.value = network.upstreamIp;
+    replayId.value = row.id;
+    replayMode.value = "replace";
+    newVersion.value = row.clientVersion === "unknown" ? "" : row.clientVersion;
+    newName.value = `版本 ${newVersion.value}`;
+    newEnabled.value = true;
+    replayDialog.value = true;
+  } catch {
+  } finally {
+    openingReplay.value = 0;
+  }
 }
 async function replay() {
+  if (replaying.value) return;
   replaying.value = true;
   try {
-    const result = await api("post", `requests/${replayId.value}/replay`, {
-      proxy: proxy.value,
-      upstreamIp: upstreamIp.value,
-      mode: replayMode.value,
-      version: newVersion.value,
-      name: newName.value,
-      enabled: newEnabled.value
-    });
+    const result = await api(
+      "post",
+      `requests/${replayId.value}/replay`,
+      {
+        proxy: proxy.value,
+        upstreamIp: upstreamIp.value,
+        mode: replayMode.value,
+        version: newVersion.value,
+        name: newName.value,
+        enabled: newEnabled.value
+      },
+      { silent: true }
+    );
     if (result.created) {
       ElMessage.success("已新增版本配置");
     } else {
@@ -84,18 +177,40 @@ async function replay() {
     }
     replayDialog.value = false;
     await refresh();
+  } catch (error) {
+    showError(error);
+    await refresh();
   } finally {
     replaying.value = false;
   }
 }
 async function openReview() {
-  const result = await api<ReplayReview | null>("get", "replay-review");
-  if (result) {
-    review.value = result;
-    reviewDialog.value = true;
-  } else {
-    ElMessage.info("没有待确认的云端配置");
-    await refresh();
+  if (openingReview.value) return;
+  openingReview.value = true;
+  try {
+    const result = await api<ReplayReview | null>("get", "replay-review");
+    if (result) {
+      review.value = result;
+      reviewDialog.value = true;
+    } else {
+      ElMessage.info("没有待确认的云端配置");
+      await refresh();
+    }
+  } catch {
+  } finally {
+    openingReview.value = false;
+  }
+}
+async function exportHar() {
+  if (exportingHar.value) return;
+  exportingHar.value = true;
+  try {
+    await download("requests/export-har", "client-requests.har", {
+      version: version.value
+    });
+  } catch {
+  } finally {
+    exportingHar.value = false;
   }
 }
 async function applied() {
@@ -109,7 +224,7 @@ function originalBody() {
 onMounted(() => {
   refresh().catch(() => {});
   timer = setInterval(() => {
-    if (!loading.value) refresh().catch(() => {});
+    refresh(true).catch(() => {});
   }, 5000);
 });
 onUnmounted(() => clearInterval(timer));
@@ -135,19 +250,18 @@ onUnmounted(() => clearInterval(timer));
     <el-card shadow="never">
       <template #header>
         <div class="toolbar">
-          <el-select
-            v-model="version"
-            clearable
-            placeholder="全部版本"
-            aria-label="客户端版本"
-            style="width: 250px"
-            @change="refresh"
-            ><el-option
-              v-for="item in versions"
-              :key="item.version"
-              :value="item.version"
-              :label="`${item.version === 'unknown' ? '未知版本' : item.version} (${item.count})`"
-          /></el-select>
+          <div class="version-heading">
+            <el-button v-if="version" @click="selectVersion('')"
+              >返回版本列表</el-button
+            >
+            <span>{{
+              version
+                ? version === "unknown"
+                  ? "未知版本"
+                  : version
+                : "客户端版本"
+            }}</span>
+          </div>
           <div>
             <span>每个版本保留</span
             ><el-input-number
@@ -155,28 +269,55 @@ onUnmounted(() => clearInterval(timer));
               aria-label="每个版本保留"
               :min="1"
               :max="1000"
+              :disabled="savingRetention"
               style="width: 125px; margin: 0 12px"
               @change="saveRetention"
             />
-            <el-button @click="refresh">刷新</el-button
+            <el-button :loading="loading" @click="refresh()">刷新</el-button
             ><el-button
               v-if="status.pendingReplay"
               type="warning"
+              :loading="openingReview"
               @click="openReview"
               >查看待确认差异</el-button
             ><el-button
               type="primary"
-              @click="
-                download('requests/export-har', 'client-requests.har', {
-                  version
-                })
-              "
+              :loading="exportingHar"
+              @click="exportHar"
               >导出 HAR</el-button
             >
           </div>
         </div>
       </template>
-      <el-table v-loading="loading" :data="rows" row-key="id">
+      <el-table
+        v-if="!version"
+        :data="versions"
+        row-key="version"
+        @row-click="row => selectVersion(row.version)"
+      >
+        <el-table-column label="客户端版本" min-width="180"
+          ><template #default="{ row }">{{
+            row.version === "unknown" ? "未知版本" : row.version
+          }}</template></el-table-column
+        >
+        <el-table-column label="最后收到时间" min-width="200"
+          ><template #default="{ row }">{{
+            date(row.lastSeen)
+          }}</template></el-table-column
+        >
+        <el-table-column label="请求数量" prop="count" width="140" />
+        <el-table-column label="操作" width="140"
+          ><template #default="{ row }"
+            ><el-button
+              link
+              type="primary"
+              @click.stop="selectVersion(row.version)"
+              >查看请求</el-button
+            ></template
+          ></el-table-column
+        >
+      </el-table>
+      <el-table v-else :data="rows" row-key="id">
         <el-table-column label="时间" min-width="185"
           ><template #default="{ row }">{{
             date(row.created)
@@ -205,8 +346,12 @@ onUnmounted(() => clearInterval(timer));
         <el-table-column label="编码" min-width="160" prop="encoding" />
         <el-table-column label="状态" width="120"
           ><template #default="{ row }">
-            <el-tooltip v-if="row.error" :content="row.error"
-              ><el-tag type="danger">重发失败</el-tag></el-tooltip
+            <el-button
+              v-if="row.error"
+              link
+              type="danger"
+              @click="showError(row.error)"
+              >重发失败</el-button
             >
             <el-tag
               v-else-if="status.pendingReplay?.requestId === row.id"
@@ -220,25 +365,51 @@ onUnmounted(() => clearInterval(timer));
         >
         <el-table-column label="操作" width="225" fixed="right"
           ><template #default="{ row }">
-            <el-button link type="primary" @click="showDetail(row)"
+            <el-button
+              link
+              type="primary"
+              :loading="openingDetail === `${row.id}/decoded`"
+              :disabled="
+                !!openingDetail && openingDetail !== `${row.id}/decoded`
+              "
+              @click="showDetail(row)"
               >解密内容</el-button
             >
-            <el-button link type="primary" @click="showDetail(row, 'headers')"
+            <el-button
+              link
+              type="primary"
+              :loading="openingDetail === `${row.id}/headers`"
+              :disabled="
+                !!openingDetail && openingDetail !== `${row.id}/headers`
+              "
+              @click="showDetail(row, 'headers')"
               >详情</el-button
-            ><el-button link type="primary" @click="openReplay(row)"
+            ><el-button
+              link
+              type="primary"
+              :loading="openingReplay === row.id"
+              :disabled="!!openingReplay && openingReplay !== row.id"
+              @click="openReplay(row)"
               >重发</el-button
             >
           </template></el-table-column
         >
       </el-table>
     </el-card>
-    <el-drawer v-model="drawer" title="请求详情" size="min(760px, 95vw)">
+    <el-drawer
+      v-model="drawer"
+      title="请求详情"
+      size="min(760px, 95vw)"
+      class="json-drawer request-detail"
+      destroy-on-close
+    >
       <el-tabs v-if="detail" v-model="detailTab">
         <el-tab-pane label="解密内容" name="decoded">
           <JsonEditor
             :model-value="JSON.stringify(detail.decoded, null, 2)"
             readonly
             label="解密后的客户端请求"
+            fill
           />
         </el-tab-pane>
         <el-tab-pane label="请求头" name="headers">
@@ -252,13 +423,18 @@ onUnmounted(() => clearInterval(timer));
             :model-value="JSON.stringify(detail.response, null, 2)"
             readonly
             label="客户端返回配置"
+            fill
         /></el-tab-pane>
         <el-tab-pane v-if="detail.replayResponse" label="重放配置" name="replay"
           ><JsonEditor
             :model-value="JSON.stringify(detail.replayResponse, null, 2)"
             readonly
             label="重放获取的配置"
+            fill
         /></el-tab-pane>
+        <el-tab-pane v-if="detail.error" label="失败详情" name="error">
+          <pre>{{ detail.error }}</pre>
+        </el-tab-pane>
       </el-tabs>
     </el-drawer>
     <el-dialog
@@ -300,6 +476,9 @@ onUnmounted(() => clearInterval(timer));
         ></template
       >
     </el-dialog>
+    <el-dialog v-model="errorDialog" title="失败详情" width="min(780px, 95vw)">
+      <pre class="error-details">{{ errorText }}</pre>
+    </el-dialog>
     <el-dialog
       v-model="reviewDialog"
       :title="`配置差异 · ${review?.profileName ?? '默认配置'}`"
@@ -333,6 +512,14 @@ onUnmounted(() => clearInterval(timer));
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+.version-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.error-details {
+  max-height: 65vh;
 }
 pre {
   overflow: auto;

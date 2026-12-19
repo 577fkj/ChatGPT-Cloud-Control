@@ -11,15 +11,17 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from .certificates import ensure_certificates
+from .certificates import ensure_certificates, regenerate_certificates
 from .comparison import compare_config, select_config
 from .defaults import load_defaults
+from .network_errors import format_network_failure, network_failure_details
 from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
 from .rules import load_catalog, rule_rows
 from .store import Store
 from .upstream import github_catalog, replay, validate_network
 from .versions import client_version, parse_version, profile_match, profile_summary, select_profile, validate_profile
+from .version_backups import export_profiles, import_profiles
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -52,7 +54,9 @@ def create_app(data_dir: Path = ROOT / "data"):
                 try:
                     await check_rules()
                 except (ValueError, httpx.HTTPError, OSError) as error:
-                    store.set("ruleUpdate", {"checkedAt": time.time(), "error": str(error)[:300]})
+                    settings = store.get("network")
+                    detail = network_failure_details(error, method="GET", url="https://api.github.com", settings=settings)
+                    store.set("ruleUpdate", {"checkedAt": time.time(), "error": format_network_failure(detail)})
 
     @asynccontextmanager
     async def lifespan(app):
@@ -68,6 +72,8 @@ def create_app(data_dir: Path = ROOT / "data"):
     app = FastAPI(title="AB 配置服务", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store = store
     app.state.certificates = certificates
+    app.state.tls_context = None
+    certificate_lock = asyncio.Lock()
 
     def replay_review():
         pending = store.get("pendingReplay")
@@ -176,6 +182,16 @@ def create_app(data_dir: Path = ROOT / "data"):
         return Response(certificates["ca"].read_bytes(), media_type="application/x-x509-ca-cert",
                         headers={"Content-Disposition": 'attachment; filename="ab-local-ca.crt"'})
 
+    @app.post("/api/certificates/regenerate")
+    async def regenerate_ca(request: Request):
+        value = await payload(request)
+        if value.get("confirmed") is not True:
+            raise ValueError("请确认重新生成 CA 证书")
+        async with certificate_lock:
+            renewed = await asyncio.to_thread(regenerate_certificates, data_dir / "certificates", app.state.tls_context)
+            certificates.update(renewed)
+        return {"certificate": {key: certificates[key] for key in ("expires", "caExpires")}}
+
     @app.options("/v1/initialize")
     async def initialize_options(request: Request):
         return JSONResponse({}, headers={"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -270,6 +286,19 @@ def create_app(data_dir: Path = ROOT / "data"):
         store.set("versionConfigs", profiles + [profile])
         return profile
 
+    @app.get("/api/version-configs/export")
+    async def export_version_configs(profileId: str = ""):
+        profiles = [get_version_config(profileId)] if profileId else store.get("versionConfigs", [])
+        return JSONResponse(export_profiles(profiles), headers={
+            "Content-Disposition": 'attachment; filename="version-configs.json"'})
+
+    @app.post("/api/version-configs/import")
+    async def import_version_configs(request: Request):
+        value = await payload(request, 128 * 1024 * 1024)
+        profiles, imported = import_profiles(value.get("document"), store.get("versionConfigs", []), value.get("mode", "add"))
+        store.set("versionConfigs", profiles)
+        return {"imported": len(imported), "items": [profile_summary(profile) for profile in imported]}
+
     def get_version_config(profile_id):
         profile = next((row for row in store.get("versionConfigs", []) if row["id"] == profile_id), None)
         if profile is None:
@@ -324,9 +353,9 @@ def create_app(data_dir: Path = ROOT / "data"):
         try:
             response = await replay(record, network)
         except (httpx.HTTPError, OSError, ValueError) as error:
-            message = str(error)[:300]
-            store.replay_result(request_id, error=message)
-            raise HTTPException(502, message) from error
+            detail = network_failure_details(error, method="POST", url=record["url"], settings=network)
+            store.replay_result(request_id, error=format_network_failure(detail))
+            raise HTTPException(502, detail) from error
         if mode == "add":
             profiles = store.get("versionConfigs", [])
             proposed["config"] = response
@@ -511,8 +540,9 @@ def create_app(data_dir: Path = ROOT / "data"):
         try:
             return await check_rules(apply=value.get("apply") is True)
         except (ValueError, httpx.HTTPError, OSError) as error:
-            store.set("ruleUpdate", {"checkedAt": time.time(), "error": str(error)[:300]})
-            raise HTTPException(502, str(error)[:300]) from error
+            detail = network_failure_details(error, method="GET", url="https://api.github.com", settings=store.get("network"))
+            store.set("ruleUpdate", {"checkedAt": time.time(), "error": format_network_failure(detail)})
+            raise HTTPException(502, detail) from error
 
     dist = ROOT / "admin" / "dist"
     if dist.exists():

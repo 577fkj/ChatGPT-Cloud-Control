@@ -9,6 +9,7 @@ from urllib.parse import quote
 import httpx
 
 from .protocol import validate_config, validate_upstream_url
+from .network_errors import NetworkDiagnostics, NetworkFailure
 from .rules import validate_catalog
 
 MAX_RESPONSE = 32 * 1024 * 1024
@@ -44,9 +45,12 @@ def validate_network(settings):
             "githubBranch": branch, "githubPath": path, "githubToken": token}
 
 
-async def read_json(client, method, url, **kwargs):
+async def read_json(client, method, url, diagnostics=None, **kwargs):
     async with client.stream(method, url, **kwargs) as response:
         if response.status_code != 200:
+            if diagnostics:
+                diagnostics.stage = "http_status"
+                diagnostics.status_code, diagnostics.reason = response.status_code, response.reason_phrase
             if response.status_code in (403, 429) and urlsplit(url).hostname == "api.github.com":
                 raise ValueError("GitHub 请求受限，请检查 Token 权限或稍后重试")
             if response.status_code == 404 and urlsplit(url).hostname == "api.github.com":
@@ -58,6 +62,8 @@ async def read_json(client, method, url, **kwargs):
             if size > MAX_RESPONSE:
                 raise ValueError("上游响应超过 32 MiB")
             chunks.append(chunk)
+    if diagnostics:
+        diagnostics.stage = "json"
     return json.loads(b"".join(chunks))
 
 
@@ -79,24 +85,36 @@ async def replay(record, settings):
         if record["encoding"] == "reversed-base64":
             body = base64.b64encode(body)[::-1]
         headers.pop("content-encoding", None)
-    async with httpx.AsyncClient(proxy=proxy, trust_env=False, timeout=30, follow_redirects=False) as client:
-        address = settings["upstreamIp"]
-        if not proxy and not address:
-            addresses = socket.getaddrinfo("ab.chatgpt.com", 443, type=socket.SOCK_STREAM)
-            if any(not ipaddress.ip_address(row[4][0]).is_global for row in addresses):
-                dns = await read_json(client, "GET", "https://dns.google/resolve", params={"name": "ab.chatgpt.com", "type": "A"})
-                address = next((row["data"] for row in dns.get("Answer", []) if row["type"] == 1 and ipaddress.ip_address(row["data"]).is_global), "")
-                if not address:
-                    raise ValueError("无法解析公网地址，请设置代理或上游 IP")
-        extensions = None
-        if address and not proxy:
-            parts = urlsplit(url)
-            host = f"[{address}]" if ":" in address else address
-            url = urlunsplit((parts.scheme, host, parts.path, parts.query, ""))
-            headers["host"] = "ab.chatgpt.com"
-            extensions = {"sni_hostname": "ab.chatgpt.com"}
-        response = await read_json(client, "POST", url, content=body, headers=headers, extensions=extensions)
-    return validate_config(response)
+    secrets = [value for key, value in headers.items() if key.lower() in ("authorization", "cookie") or key.lower().startswith("statsig-")]
+    secrets += [value.removeprefix("Bearer ") for key, value in headers.items() if key.lower() == "authorization"]
+    diagnostics = NetworkDiagnostics("POST", url, settings, secrets)
+    try:
+        async with httpx.AsyncClient(proxy=proxy, trust_env=False, timeout=30, follow_redirects=False) as client:
+            address = settings["upstreamIp"]
+            if not proxy and not address:
+                diagnostics.stage = "dns"
+                addresses = socket.getaddrinfo("ab.chatgpt.com", 443, type=socket.SOCK_STREAM)
+                if any(not ipaddress.ip_address(row[4][0]).is_global for row in addresses):
+                    diagnostics.url, diagnostics.method = "https://dns.google/resolve", "GET"
+                    dns = await read_json(client, "GET", diagnostics.url, diagnostics=diagnostics,
+                                          params={"name": "ab.chatgpt.com", "type": "A"}, extensions={"trace": diagnostics.trace})
+                    address = next((row["data"] for row in dns.get("Answer", []) if row["type"] == 1 and ipaddress.ip_address(row["data"]).is_global), "")
+                    if not address:
+                        diagnostics.stage = "dns"
+                        raise ValueError("无法解析公网地址，请设置代理或上游 IP")
+            extensions = {"trace": diagnostics.trace}
+            if address and not proxy:
+                parts = urlsplit(url)
+                host = f"[{address}]" if ":" in address else address
+                url = urlunsplit((parts.scheme, host, parts.path, parts.query, ""))
+                headers["host"] = "ab.chatgpt.com"
+                extensions["sni_hostname"] = "ab.chatgpt.com"
+            diagnostics.url, diagnostics.method, diagnostics.stage = url, "POST", "request"
+            response = await read_json(client, "POST", url, diagnostics=diagnostics, content=body, headers=headers, extensions=extensions)
+        diagnostics.stage = "validate"
+        return validate_config(response)
+    except (httpx.HTTPError, OSError, ValueError) as error:
+        raise NetworkFailure(diagnostics.describe(error)) from error
 
 
 async def github_catalog(settings):
@@ -107,6 +125,12 @@ async def github_catalog(settings):
     headers = {"Accept": "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28"}
     if settings["githubToken"]:
         headers["Authorization"] = "Bearer " + settings["githubToken"]
-    async with httpx.AsyncClient(proxy=settings["proxy"] or None, trust_env=False, timeout=30, follow_redirects=False) as client:
-        result = await read_json(client, "GET", url, params={"ref": settings["githubBranch"]}, headers=headers)
-    return validate_catalog(result)
+    diagnostics = NetworkDiagnostics("GET", url, settings)
+    try:
+        async with httpx.AsyncClient(proxy=settings["proxy"] or None, trust_env=False, timeout=30, follow_redirects=False) as client:
+            result = await read_json(client, "GET", url, diagnostics=diagnostics, params={"ref": settings["githubBranch"]},
+                                     headers=headers, extensions={"trace": diagnostics.trace})
+        diagnostics.stage = "validate"
+        return validate_catalog(result)
+    except (httpx.HTTPError, OSError, ValueError) as error:
+        raise NetworkFailure(diagnostics.describe(error)) from error

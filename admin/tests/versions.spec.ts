@@ -77,8 +77,11 @@ test("版本配置、分版本请求保留与重放新增和替换", async ({ pa
         ).perVersion
     )
     .toBe(3);
-  await page.getByText("全部版本", { exact: true }).click();
-  await page.getByRole("option", { name: "26.10 (3)", exact: true }).click();
+  await page
+    .locator(".el-table__row")
+    .filter({ hasText: /^26\.10/ })
+    .getByRole("button", { name: "查看请求", exact: true })
+    .click();
   await expect(page.locator(".el-table__body .el-table__row")).toHaveCount(3);
   await page
     .getByRole("button", { name: "解密内容", exact: true })

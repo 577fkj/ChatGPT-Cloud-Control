@@ -74,7 +74,8 @@ export type ReplayReview = {
 export async function api<T = any>(
   method: "get" | "post" | "put" | "delete",
   path: string,
-  data?: any
+  data?: any,
+  options: { silent?: boolean } = {}
 ): Promise<T> {
   try {
     return await http.request<T>(
@@ -83,9 +84,14 @@ export async function api<T = any>(
       method === "get" ? { params: data } : { data }
     );
   } catch (error: any) {
-    ElMessage.error(
-      error.response?.data?.detail ?? error.message ?? "请求失败"
-    );
+    if (!options.silent) {
+      const detail = error.response?.data?.detail;
+      ElMessage.error(
+        typeof detail === "string"
+          ? detail
+          : (detail?.message ?? error.message ?? "请求失败")
+      );
+    }
     throw error;
   }
 }
@@ -95,10 +101,28 @@ export async function download(
   filename: string,
   params?: Record<string, any>
 ) {
-  const blob = await http.request<Blob>("get", `/api/${path}`, {
-    responseType: "blob",
-    params
-  });
+  let blob: Blob;
+  try {
+    blob = await http.request<Blob>(
+      "get",
+      path.startsWith("/") ? path : `/api/${path}`,
+      {
+        responseType: "blob",
+        params
+      }
+    );
+  } catch (error: any) {
+    let message = error.message ?? "下载失败";
+    if (error.response?.data instanceof Blob) {
+      try {
+        const detail = JSON.parse(await error.response.data.text()).detail;
+        message =
+          typeof detail === "string" ? detail : (detail?.message ?? message);
+      } catch {}
+    }
+    ElMessage.error(message);
+    throw error;
+  }
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

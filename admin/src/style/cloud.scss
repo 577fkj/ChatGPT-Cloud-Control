@@ -1,0 +1,35 @@
+.json-dialog.el-dialog {
+  display: flex;
+  flex-direction: column;
+  height: 90vh;
+}
+
+.json-dialog .el-dialog__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.json-drawer .el-drawer__body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.request-detail .el-tabs {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.request-detail .el-tabs__content {
+  flex: 1;
+  min-height: 0;
+}
+
+.request-detail .el-tab-pane {
+  height: 100%;
+  overflow: auto;
+}

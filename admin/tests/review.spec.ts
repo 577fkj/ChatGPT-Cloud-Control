@@ -31,6 +31,10 @@ test("JSON 编辑、悬停说明和重放差异选择", async ({ page, request }
   await page.getByRole("button", { name: "编辑 JSON", exact: true }).click();
   const editor = page.locator('[aria-label="云控配置 JSON 编辑器"]');
   await expect(editor).toBeVisible();
+  await expect(page.locator(".el-drawer").last()).toHaveCSS(
+    "transform",
+    "none"
+  );
   const key = editor.locator(
     '.json-key[data-json-path=\'["dynamic_configs","202","value","memories"]\']'
   );
@@ -93,6 +97,10 @@ test("JSON 编辑、悬停说明和重放差异选择", async ({ page, request }
   await expect(page.locator(".json-error")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByText("请求记录", { exact: true }).first().click();
+  await page
+    .getByRole("button", { name: "查看请求", exact: true })
+    .first()
+    .click();
   await page.getByRole("button", { name: "重发", exact: true }).first().click();
   const replayDialog = page.getByRole("dialog", { name: "重发请求" });
   await replayDialog.getByRole("button", { name: "重发", exact: true }).click();
@@ -140,6 +148,10 @@ test("JSON 编辑、悬停说明和重放差异选择", async ({ page, request }
   expect(current.dynamic_configs["202"].value.ratio).toBe(0.8);
   expect(current.dynamic_configs["202"].value.memories).toBe(true);
   expect(current.layer_configs["303"]).toBeUndefined();
+  await page
+    .getByRole("button", { name: "查看请求", exact: true })
+    .first()
+    .click();
   await page.getByRole("button", { name: "重发", exact: true }).first().click();
   await replayDialog.getByRole("button", { name: "重发", exact: true }).click();
   await expect(diff).toBeVisible();
