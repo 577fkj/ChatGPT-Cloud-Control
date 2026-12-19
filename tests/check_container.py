@@ -142,6 +142,7 @@ def run(image):
             "response": {"status": 200, "content": {"text": json.dumps(configuration)}}}]}}
         request(base, "/api/har", capture, token)
         current = json.loads(request(base, "/api/version-configs", token=token))
+        initial_profile_count = len(current["items"])
         current_id = current["currentProfileId"]
         current_json = json.loads(request(base, f"/api/config/json?profileId={current_id}", token=token))
         request(base, "/api/config/json", {"profileId": current_id, "revision": current_json["revision"],
@@ -156,7 +157,7 @@ def run(image):
         assert backup["schemaVersion"] == 1 and backup["kind"] == "version-configs"
         assert len(backup["profiles"]) == 1
         assert backup["profiles"][0]["config"] == selected
-        assert len(json.loads(request(base, "/api/version-configs/export", token=token))["profiles"]) == 3
+        assert len(json.loads(request(base, "/api/version-configs/export", token=token))["profiles"]) == initial_profile_count + 2
         backup["profiles"][0].update(name="Imported container version", version="26.30")
         imported = json.loads(request(base, "/api/version-configs/import", {"document": backup, "mode": "add"}, token))
         assert imported["imported"] == 1
