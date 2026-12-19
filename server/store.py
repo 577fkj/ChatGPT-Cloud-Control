@@ -40,12 +40,14 @@ class Store:
             self.set("admin_password", secrets.token_urlsafe(18))
         if self.get("network") is None:
             self.set("network", {"proxy": "", "upstreamIp": "", "githubRepo": "577fkj/ChatGPT-Cloud-Control",
-                                 "githubBranch": "main", "githubPath": "rules/catalog.json", "githubToken": ""})
+                                 "githubBranch": "main", "githubPath": "rules/catalog.json", "githubToken": "",
+                                 "fetchMissingVersionFromUpstream": True})
         else:
             network = self.get("network")
             if "githubToken" not in network and not network.get("githubRepo"):
                 network["githubRepo"] = "577fkj/ChatGPT-Cloud-Control"
             network.setdefault("githubToken", "")
+            network.setdefault("fetchMissingVersionFromUpstream", True)
             self.set("network", network)
 
     def get(self, key, default=None):
@@ -83,7 +85,39 @@ class Store:
             if type(revision) is not int or profile["revision"] != revision:
                 return "changed"
             profile.update(changes, revision=revision + 1)
+            if "config" in changes:
+                profile.pop("source", None)
             self._write("versionConfigs", profiles)
+
+    def sync_version_configs(self, incoming):
+        if not incoming:
+            return {"added": 0, "updated": 0}
+        with self.db:
+            profiles = self.get("versionConfigs", [])
+            added = updated = 0
+            for item in incoming:
+                version = version_key(item["version"])
+                existing = next((row for row in profiles if row.get("version") and
+                                 version_key(row["version"]) == version and
+                                 not row.get("minVersion") and not row.get("maxVersion")), None)
+                if existing is None:
+                    profile = dict(item)
+                    profile.update(id=secrets.token_urlsafe(10), version=version, revision=1,
+                                   overrides=item.get("overrides", []))
+                    profiles.append(profile)
+                    added += 1
+                    continue
+                if existing.get("source") not in ("rules", "github"):
+                    continue
+                fields = ("name", "enabled", "version", "minVersion", "maxVersion", "config")
+                changes = {key: item[key] for key in fields if existing.get(key) != item.get(key)}
+                if not changes:
+                    continue
+                existing.update(changes, revision=existing["revision"] + 1, source=item.get("source", "github"))
+                updated += 1
+            if added or updated:
+                self._write("versionConfigs", profiles)
+        return {"added": added, "updated": updated}
 
     def profile_override(self, profile_id, revision, value, remove=False):
         profiles = self.get("versionConfigs", [])

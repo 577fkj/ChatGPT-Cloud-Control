@@ -20,7 +20,7 @@ def add_profile(client, **value):
     return response.json()
 
 
-def test_default_generation_preserves_values_and_enables_client_parameters():
+def test_default_generation_preserves_client_values_and_applies_negative_policy():
     catalog = {"rules": [
         {"section": "feature_gates", "id": "1", "name": "enable-feature"},
         {"section": "feature_gates", "id": "2", "name": "disableFeature"},
@@ -30,12 +30,12 @@ def test_default_generation_preserves_values_and_enables_client_parameters():
     config = generate_config(catalog, {"dynamic_configs": {"3": {
         "enabled": False, "hide_button": True, "ratio": 0.5, "model": "original", "choices": ["a"],
         "nested": {"disabled": True}, "min_app_server_version": "99.0"}}})
-    assert config["feature_gates"]["1"]["value"] is True
+    assert config["feature_gates"]["1"]["value"] is False
     assert config["feature_gates"]["2"]["value"] is False
-    assert config["feature_gates"]["enable-feature"]["value"] is True
+    assert config["feature_gates"]["enable-feature"]["value"] is False
     assert config["dynamic_configs"]["3"]["value"] == {
-        "enabled": True, "hide_button": False, "ratio": 0.5, "model": "original", "choices": ["a"],
-        "nested": {"disabled": False}, "min_app_server_version": "0.0.0", "fallback": True}
+        "enabled": False, "hide_button": False, "ratio": 0.5, "model": "original", "choices": ["a"],
+        "nested": {"disabled": False}, "min_app_server_version": "0.0.0", "fallback": False}
     memory = config["layer_configs"]["3902942138"]
     assert memory["value"]["memories"] is True
     assert "memories" in memory["explicit_parameters"]

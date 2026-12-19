@@ -186,6 +186,8 @@ def test_github_token_is_masked_preserved_cleared_and_sent_only_to_github(servic
     actual_client = httpx.AsyncClient
     def handler(request):
         seen.append(request)
+        if request.url.host == "api.github.com" and request.url.path.endswith("/versions"):
+            return httpx.Response(200, json=[])
         return httpx.Response(200, json={"schemaVersion": 1, "version": "token-test", "rules": []}
                               if request.url.host == "api.github.com" else CONFIG)
     def factory(**kwargs):
@@ -193,10 +195,12 @@ def test_github_token_is_masked_preserved_cleared_and_sent_only_to_github(servic
         return actual_client(transport=httpx.MockTransport(handler), **kwargs)
     monkeypatch.setattr(upstream.httpx, "AsyncClient", factory)
     client.post("/api/rules/check-update", json={}).raise_for_status()
-    request = seen[-1]
+    request = next(row for row in seen if row.url.path.endswith("/catalog.json"))
     assert request.url.host == "api.github.com"
     assert request.url.path == "/repos/577fkj/ChatGPT-Cloud-Control/contents/rules/catalog.json"
     assert request.headers["authorization"] == "Bearer test-private-token"
+    assert all(row.headers["authorization"] == "Bearer test-private-token"
+               for row in seen if row.url.host == "api.github.com")
     request_id = client.get("/api/requests").json()[0]["id"]
     client.post(f"/api/requests/{request_id}/replay", json={}).raise_for_status()
     assert seen[-1].url.host == "ab.chatgpt.com"

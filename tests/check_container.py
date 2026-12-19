@@ -113,6 +113,7 @@ def run(image):
         check_direct_https(name)
 
         token = login(base, name)
+        request(base, "/api/settings", {"fetchMissingVersionFromUpstream": False}, token, method="PUT")
         try:
             request(base, "/api/certificates/regenerate", {}, token)
         except urllib.error.HTTPError as error:

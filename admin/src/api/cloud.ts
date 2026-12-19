@@ -31,6 +31,7 @@ export type Network = {
   githubRepo: string;
   githubBranch: string;
   githubPath: string;
+  fetchMissingVersionFromUpstream: boolean;
   githubTokenSet?: boolean;
 };
 export type JsonRule = {

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from server.app import create_app
 from server.protocol import decode_request
 from server import upstream
+from server.store import Store
 
 REQUEST = {"user": {"locale": "zh-CN", "appVersion": "26.1212.5555", "custom": {"systemName": "Windows"}}}
 CONFIG = {"feature_gates": {"101": {"name": "101", "value": False, "rule_id": "default", "version": 1}},
@@ -33,6 +34,9 @@ def har():
 def service(tmp_path):
     app = create_app(tmp_path)
     app.state.store.set("versionConfigs", [])
+    network = app.state.store.get("network")
+    network["fetchMissingVersionFromUpstream"] = False
+    app.state.store.set("network", network)
     with TestClient(app) as client:
         credentials = client.post("/login", json={"username": "admin", "password": app.state.store.get("admin_password")}).json()["data"]
         client.headers["authorization"] = "Bearer " + credentials["accessToken"]
@@ -48,6 +52,69 @@ def test_har_import_and_request_decoding(service):
     assert detail["decoded"] == REQUEST
     assert detail["encoding"] == "reversed-base64"
     assert client.get("/api/status").json()["counts"]["feature_gates"] == 1
+
+
+def test_missing_exact_version_fetches_and_saves_upstream_config(service, monkeypatch):
+    app, client, _ = service
+    client.put("/api/settings", json={"fetchMissingVersionFromUpstream": True}).raise_for_status()
+    client.post("/api/version-configs", json={"name": "Earlier version", "version": "26.1212.5555",
+                                               "config": CONFIG}).raise_for_status()
+    upstream_config = copy.deepcopy(CONFIG)
+    upstream_config["dynamic_configs"]["202"]["value"]["ratio"] = 0.875
+    fetched = []
+
+    async def fetch(record, settings):
+        fetched.append((record["decoded"], settings["fetchMissingVersionFromUpstream"]))
+        return copy.deepcopy(upstream_config)
+
+    monkeypatch.setattr("server.app.replay", fetch)
+    request = {"user": {"locale": "zh-CN", "appVersion": "26.1213.1111"}}
+    response = client.post("/v1/initialize", json=request)
+    response.raise_for_status()
+    assert response.json()["dynamic_configs"]["202"]["value"]["ratio"] == 0.875
+    assert response.headers["X-AB-Config-Match"] == "exact"
+    assert response.headers["X-AB-Config-Profile"] != "default"
+    assert fetched == [(request, True)]
+
+    profile = next(row for row in app.state.store.get("versionConfigs") if row["version"] == "26.1213.1111")
+    assert profile["source"] == "upstream"
+    assert profile["config"] == upstream_config
+    listing = client.get("/api/version-configs").json()
+    assert any(row["version"] == "26.1213.1111" for row in listing["items"])
+    client_profile = next(row for row in listing["clients"] if row["version"] == "26.1213.1111")
+    assert client_profile["profileId"] == profile["id"]
+    again = client.post("/v1/initialize", json=request)
+    again.raise_for_status()
+    assert again.json()["dynamic_configs"]["202"]["value"]["ratio"] == 0.875
+    assert len(fetched) == 1
+
+
+def test_missing_version_upstream_fetch_setting_migrates_existing_network_preferences(tmp_path):
+    store = Store(tmp_path)
+    network = store.get("network")
+    network.pop("fetchMissingVersionFromUpstream")
+    store.set("network", network)
+    store.db.close()
+
+    reopened = Store(tmp_path)
+    assert reopened.get("network")["fetchMissingVersionFromUpstream"] is True
+    reopened.db.close()
+
+
+def test_missing_version_upstream_fetch_can_be_disabled(service, monkeypatch):
+    _, client, _ = service
+    saved = client.put("/api/settings", json={"fetchMissingVersionFromUpstream": False})
+    saved.raise_for_status()
+    assert saved.json()["fetchMissingVersionFromUpstream"] is False
+
+    async def unexpected_fetch(record, settings):
+        raise AssertionError("upstream should not be requested")
+
+    monkeypatch.setattr("server.app.replay", unexpected_fetch)
+    response = client.post("/v1/initialize", json={"user": {"appVersion": "26.1213.1111"}})
+    response.raise_for_status()
+    assert response.headers["X-AB-Config-Match"] == "default"
+    assert response.json() == CONFIG
 
 
 def test_gzip_encoding_and_invalid_input():
@@ -101,6 +168,7 @@ def test_bad_types_and_paths_are_rejected(service):
     assert client.post("/v1/initialize", content=b"invalid", headers={"content-encoding": "gzip"}).status_code == 400
     assert client.post("/api/har", json=[]).status_code == 400
     assert client.put("/api/settings", json={"proxy": 42}).status_code == 400
+    assert client.put("/api/settings", json={"fetchMissingVersionFromUpstream": "yes"}).status_code == 400
 
 
 def test_auth_and_private_key_not_downloadable(service):
@@ -174,7 +242,11 @@ def test_github_update_validation_and_apply(service, monkeypatch):
     remote = {"schemaVersion": 1, "version": "next", "rules": [{"section": "feature_gates", "id": "101", "name": "example-gate", "confidence": "confirmed"}]}
     def factory(**kwargs):
         kwargs.pop("proxy", None)
-        return actual_client(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=remote)), **kwargs)
+        def handler(request):
+            if request.url.path.endswith("/versions"):
+                return httpx.Response(200, json=[])
+            return httpx.Response(200, json=remote)
+        return actual_client(transport=httpx.MockTransport(handler), **kwargs)
     monkeypatch.setattr(upstream.httpx, "AsyncClient", factory)
     assert client.put("/api/settings", json={"githubRepo": "owner/repo", "githubBranch": "main", "githubPath": "rules/catalog.json", "proxy": "", "upstreamIp": ""}).status_code == 200
     assert client.post("/api/rules/check-update", json={}).json()["available"] is True

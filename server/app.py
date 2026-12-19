@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import mimetypes
 import secrets
@@ -19,9 +20,18 @@ from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
 from .rules import load_catalog, rule_rows
 from .store import Store
-from .upstream import github_catalog, replay, validate_network
-from .versions import client_version, parse_version, profile_match, profile_summary, select_profile, validate_profile
+from .upstream import github_catalog, github_version_configs, replay, validate_network
+from .versions import (
+    client_version,
+    parse_version,
+    profile_match,
+    profile_summary,
+    select_profile,
+    validate_profile,
+    version_key,
+)
 from .version_backups import export_profiles, import_profiles
+from .version_rules import read_version_profiles, write_version_profiles
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -34,16 +44,35 @@ def create_app(data_dir: Path = ROOT / "data"):
     if store.get("config") is None:
         store.set("config", load_defaults(catalog, analysis))
     store.migrate_version_rules(analysis["clientVersion"])
+    version_profiles = read_version_profiles(ROOT / "rules" / "versions", "rules")
+    version_profiles.extend(read_version_profiles(data_dir / "version-rules", "github"))
+    store.sync_version_configs(version_profiles)
     sessions, attempts = {}, {}
 
     async def check_rules(apply=False):
-        remote = await github_catalog(store.get("network"))
+        settings = store.get("network")
+        remote, remote_profiles = await asyncio.gather(github_catalog(settings), github_version_configs(settings))
         current = store.get("catalog", catalog)
+        profiles = store.get("versionConfigs", [])
+        available_profiles = []
+        for remote_profile in remote_profiles:
+            local_profile = next((profile for profile in profiles if profile.get("version") and
+                                  version_key(profile["version"]) == version_key(remote_profile["version"]) and
+                                  not profile.get("minVersion") and not profile.get("maxVersion")), None)
+            if local_profile is None or (local_profile.get("source") in ("rules", "github") and any(
+                    local_profile.get(key) != remote_profile.get(key)
+                    for key in ("name", "enabled", "config"))):
+                available_profiles.append(remote_profile["version"])
         status = {"checkedAt": time.time(), "currentVersion": current["version"],
-                  "remoteVersion": remote["version"], "available": remote["version"] != current["version"], "error": None}
+                  "remoteVersion": remote["version"],
+                  "available": remote["version"] != current["version"] or bool(available_profiles),
+                  "availableVersionConfigs": available_profiles, "syncedVersionConfigs": 0, "error": None}
         if apply:
+            write_version_profiles(data_dir / "version-rules", remote_profiles)
             store.set("catalog", remote)
-            status.update(currentVersion=remote["version"], available=False)
+            result = store.sync_version_configs(remote_profiles)
+            status.update(currentVersion=remote["version"], available=False,
+                          availableVersionConfigs=[], syncedVersionConfigs=result["added"] + result["updated"])
         store.set("ruleUpdate", status)
         return status
 
@@ -52,7 +81,7 @@ def create_app(data_dir: Path = ROOT / "data"):
             await asyncio.sleep(6 * 60 * 60)
             if store.get("network")["githubRepo"]:
                 try:
-                    await check_rules()
+                    await check_rules(apply=True)
                 except (ValueError, httpx.HTTPError, OSError) as error:
                     settings = store.get("network")
                     detail = network_failure_details(error, method="GET", url="https://api.github.com", settings=settings)
@@ -202,9 +231,39 @@ def create_app(data_dir: Path = ROOT / "data"):
         raw = await body(request)
         decoded, encoding = decode_request(raw, request.headers.get("content-encoding", ""))
         version = client_version(decoded)
-        profile = select_profile(store.get("versionConfigs", []), version)
-        config = profile["config"] if profile else store.get("config")
+        profiles = store.get("versionConfigs", [])
+        profile = select_profile(profiles, version)
+        match = profile_match(profile, version)
         url = "https://ab.chatgpt.com/v1/initialize" + (f"?{request.url.query}" if request.url.query else "")
+        config = profile["config"] if profile else store.get("config")
+        upstream_error = None
+        fetched_from_upstream = False
+        disabled_exact_profile = version is not None and any(
+            not item["enabled"] and item.get("version") and version_key(item["version"]) == version_key(version)
+            for item in profiles
+        )
+        if (store.get("network").get("fetchMissingVersionFromUpstream", True) and
+                match in ("default", "nearest") and not disabled_exact_profile):
+            record = {"url": url, "headers": dict(request.headers), "bodyBase64": base64.b64encode(raw).decode("ascii"),
+                      "decoded": decoded, "encoding": encoding}
+            settings = store.get("network")
+            try:
+                upstream_config = await replay(record, settings)
+                if decoded.get("hash", "djb2") != upstream_config.get("hash_used", "djb2"):
+                    raise ValueError("上游配置名称格式与客户端请求不匹配")
+                if version is not None:
+                    store.sync_version_configs([{
+                        "name": f"版本 {version}", "enabled": True, "version": version_key(version),
+                        "minVersion": "", "maxVersion": "", "revision": 1,
+                        "config": upstream_config, "overrides": [], "source": "upstream"
+                    }])
+                    profile = select_profile(store.get("versionConfigs", []), version)
+                config = profile["config"] if profile else upstream_config
+                match = profile_match(profile, version) if profile else "upstream"
+                fetched_from_upstream = True
+            except (httpx.HTTPError, OSError, ValueError) as error:
+                detail = network_failure_details(error, method="POST", url=url, settings=settings)
+                upstream_error = format_network_failure(detail)
         if config is None:
             raise HTTPException(503, "尚未配置云控数据")
         if decoded.get("hash", "djb2") != config.get("hash_used", "djb2"):
@@ -214,9 +273,11 @@ def create_app(data_dir: Path = ROOT / "data"):
         if type(since) in (int, float) and 0 <= since <= 2 ** 53:
             result["time"] = max(result.get("time", 0), since)
         request_id = store.capture(url=url, headers=dict(request.headers), body=raw, decoded=decoded, encoding=encoding, response=result)
+        if upstream_error:
+            store.replay_result(request_id, error=upstream_error)
         return JSONResponse(result, headers={"Access-Control-Allow-Origin": "*", "X-AB-Request-ID": str(request_id),
-                            "X-AB-Config-Profile": profile["id"] if profile else "default",
-                            "X-AB-Config-Match": profile_match(profile, version),
+                            "X-AB-Config-Profile": profile["id"] if profile else ("upstream" if fetched_from_upstream else "default"),
+                            "X-AB-Config-Match": match,
                             "X-AB-Client-Version": version or "unknown"})
 
     @app.get("/api/status")

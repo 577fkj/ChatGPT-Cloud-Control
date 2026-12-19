@@ -9,6 +9,9 @@ from .behavior import apply_behavior_policy, behavior_value
 from .protocol import SECTIONS, validate_config
 
 NEGATIVE = re.compile(r"(?:^|[_\-. ])(?:disable|disabled|hide|hidden|block|blocked|deny|denied|skip)(?:$|[_\-. ])|kill.?switch", re.I)
+EXPERIMENTAL = re.compile(r"(?:^|[_\-. ])(?:experiment|experimental|rollout|rollouts)(?:$|[_\-. ])", re.I)
+ADVERTISING = re.compile(r"(?:^|[_\-. ])(?:ad|ads|advertising|advertisement)(?:$|[_\-. ])", re.I)
+AUTO_UPDATE = re.compile(r"auto.?update|autodownload|in.?app.?updates|idle.?updates|自动更新|自动下载|客户端内更新", re.I)
 FEATURE_OVERRIDES = (
     "search_mcp", "powershell_shell_version", "shell_snapshot", "shell_snapshot_v2", "unified_exec",
     "write_stdin_approval", "code_mode_tool_search", "responses_websockets_v2", "reasoning_effort_override",
@@ -26,12 +29,38 @@ def enabled_name(name):
 
 def enable_values(value, name=""):
     if type(value) is bool:
-        return behavior_value(name, enabled_name(name))
+        return False if not enabled_name(name) else behavior_value(name, value)
     if isinstance(value, dict):
         return {key: enable_values(item, key) for key, item in value.items()}
     if name == "min_app_server_version" and isinstance(value, str):
         return "0.0.0"
     return behavior_value(name, value)
+
+
+def default_gate_value(info, client_value):
+    feature_keys = info.get("featureKeys")
+    if not isinstance(feature_keys, list):
+        feature_keys = []
+    names = [info.get("name", ""), info.get("title", ""), info.get("description", ""),
+             *feature_keys]
+    normalized = []
+    for name in names:
+        name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(name))
+        normalized.append(name.replace("_", "-").lower())
+    combined = " ".join(normalized)
+
+    if AUTO_UPDATE.search(combined):
+        return any(token in combined for token in ("disable", "disabled", "禁用", "关闭"))
+    if any(token in combined for token in
+           ("suppress-ads", "hide-ads", "disable-ads", "no-ads", "ads-disabled", "advertising-disabled")):
+        return True
+    if ADVERTISING.search(combined) or "广告" in combined:
+        return False
+    if any(NEGATIVE.search(name) for name in normalized):
+        return False
+    if any(EXPERIMENTAL.search(name) for name in normalized):
+        return True
+    return client_value if type(client_value) is bool else False
 
 
 def generate_config(catalog, values, analysis=None):
@@ -42,10 +71,10 @@ def generate_config(catalog, values, analysis=None):
     for (section, rule_id), info in metadata.items():
         name = info.get("name", "")
         if section == "feature_gates":
-            names = [name, *info.get("featureKeys", [])]
-            value = info.get("defaultEnabled", all(enabled_name(item) for item in names))
+            initial = values.get("feature_gates", {}).get(rule_id)
+            value = info.get("defaultEnabled", default_gate_value(info, initial))
         else:
-            value = enable_values(values.get(section, {}).get(rule_id, {"enabled": True}))
+            value = enable_values(values.get(section, {}).get(rule_id, {}))
             for field in info.get("parameters", []) + info.get("parameterReads", []):
                 path = field.get("path", [])
                 if not path:
@@ -66,6 +95,8 @@ def generate_config(catalog, values, analysis=None):
                 value.setdefault("feature_overrides", {}).update({feature: True for feature in FEATURE_OVERRIDES})
             if section == "layer_configs" and rule_id == "1066474367":
                 value["game"] = "snake"
+            if section == "dynamic_configs" and rule_id == "3608673692":
+                value["sse_initial_open_timeout_ms"] = 60000
         row = {"name": rule_id, "value": value, "rule_id": "local-default", "version": 1,
                "secondary_exposures": [], "id_type": "userID", "is_device_based": False}
         if section != "feature_gates":

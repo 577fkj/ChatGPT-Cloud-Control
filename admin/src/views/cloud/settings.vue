@@ -11,7 +11,8 @@ const form = reactive<Network>({
   upstreamIp: "",
   githubRepo: "577fkj/ChatGPT-Cloud-Control",
   githubBranch: "main",
-  githubPath: "rules/catalog.json"
+  githubPath: "rules/catalog.json",
+  fetchMissingVersionFromUpstream: true
 });
 const update = ref<any>({});
 const version = ref("");
@@ -122,6 +123,9 @@ onMounted(() => load().catch(() => {}));
       <el-form-item label="上游 IP"
         ><el-input v-model="form.upstreamIp" clearable
       /></el-form-item>
+      <el-form-item label="缺少版本配置时从上游获取并保存">
+        <el-switch v-model="form.fetchMissingVersionFromUpstream" />
+      </el-form-item>
       <el-divider content-position="left">GitHub 规则目录</el-divider>
       <el-form-item label="仓库"
         ><el-input v-model="form.githubRepo" placeholder="owner/repo"

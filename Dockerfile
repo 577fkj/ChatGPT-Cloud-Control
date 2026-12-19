@@ -23,6 +23,7 @@ RUN groupadd --gid 10001 ab \
 COPY server/ ./server/
 COPY rules/catalog.json ./rules/catalog.json
 COPY rules/client-analysis.json ./rules/client-analysis.json
+COPY rules/versions/ ./rules/versions/
 COPY --from=admin-build /build/admin/dist/ ./admin/dist/
 
 USER ab
