@@ -47,3 +47,7 @@ docker compose logs app
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q tests
 ```
+
+## 友情链接
+
+[LINUX DO](https://linux.do)
