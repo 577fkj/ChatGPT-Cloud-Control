@@ -211,13 +211,13 @@ def test_preset_api_links_rule_feature_and_overrides_value(service):
     assert row["feature"] == "ads"
     assert row["featureName"] == "广告展示"
     summary = client.get("/api/presets").json()
-    ads = next(group for version in summary["versions"] for group in version["features"] if group["feature"] == "ads")
+    ads = next(group for group in summary["shared"] if group["feature"] == "ads")
     assert ads["value"] is False and ads["overridden"] is False
 
     client.put("/api/presets", json={"feature": "ads", "value": True}).raise_for_status()
     assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is True
     summary = client.get("/api/presets").json()
-    ads = next(group for version in summary["versions"] for group in version["features"] if group["feature"] == "ads")
+    ads = next(group for group in summary["shared"] if group["feature"] == "ads")
     assert ads["value"] is True and ads["overridden"] is True
 
     client.request("DELETE", "/api/presets?feature=ads").raise_for_status()

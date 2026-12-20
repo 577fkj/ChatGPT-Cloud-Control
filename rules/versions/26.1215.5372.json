@@ -1,0 +1,2964 @@
+{
+  "schemaVersion": 4,
+  "version": "26.1215.5372",
+  "rules": [
+    {
+      "section": "feature_gates",
+      "id": "1003423300",
+      "feature": "cfcEnrollmentStatus",
+      "name": "CFC 方案报名状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1003730923",
+      "feature": "pricingAgeEligibilityQuery",
+      "name": "定价页面年龄资格查询"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1008193688",
+      "feature": "shoppingPage",
+      "name": "购物页面"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1012518103",
+      "feature": "homeNudgeEnabled",
+      "name": "主页提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1031459444",
+      "feature": "authSessionLogging",
+      "name": "身份验证会话事件记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1038217019",
+      "feature": "orbitSafetyFindings",
+      "name": "Orbit 安全发现"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1042620455",
+      "feature": "remoteHostConnections",
+      "name": "远程主机连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "106799318",
+      "feature": "meetingSuggestion",
+      "name": "会议建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "107283796",
+      "feature": "usePele",
+      "name": "Mermaid 图表的 Pele 渲染"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1074843579",
+      "feature": "libraryFileContentCaching",
+      "name": "文件库内容缓存"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1079089693",
+      "feature": "threadTimelineHistory",
+      "name": "会话时间线历史"
+    },
+    {
+      "section": "feature_gates",
+      "id": "108590566",
+      "feature": "screenshotEnabled",
+      "name": "反馈中附加屏幕截图"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1099470366",
+      "feature": "webMergeCheckout",
+      "name": "Web Merge 结账流程"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1128676881",
+      "feature": "teamSlackAppSetup",
+      "name": "团队 Slack 应用设置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1134332549",
+      "feature": "pagesConnectorReplySteering",
+      "name": "页面连接器回复引导"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1138821566",
+      "feature": "allowWhenGateDisabled",
+      "name": "门控关闭时允许通过"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1148679617",
+      "feature": "promotionalBanner",
+      "name": "促销横幅"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1153277950",
+      "feature": "boundedCloudHistory",
+      "name": "受限的云端会话历史"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1159770884",
+      "feature": "webhookTriggeredWorkMode",
+      "name": "Webhook 触发的工作模式"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1174206456",
+      "feature": "upsellSuppression",
+      "name": "升级提示抑制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1189013788",
+      "feature": "cloudQueuedFollowUps",
+      "name": "云端跟进请求队列"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1199393483",
+      "feature": "authenticatedPageAccess",
+      "name": "已认证页面访问控制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1211219745",
+      "feature": "promptSuggestionAvailability",
+      "name": "提示建议功能可用状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1225332882",
+      "feature": "orbitVoiceConnectionEligibility",
+      "name": "Orbit 语音连接资格"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1227055888",
+      "feature": "authenticatedEntry",
+      "name": "已登录用户入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1233679297",
+      "feature": "guardianv2_decisions_comparison",
+      "name": "Guardian v2 决策比较"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1234921518",
+      "feature": "orbitRealtimeVoiceSession",
+      "name": "Orbit 实时语音会话"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1240807495",
+      "feature": "debug_skydive_composer",
+      "name": "Skydive 编写器调试功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1246162292",
+      "feature": "reviewTools",
+      "name": "审查工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1248574746",
+      "feature": "sideConversationHistory",
+      "name": "支线会话历史访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "124943607",
+      "feature": "pageStreamMetadataCacheBypass",
+      "name": "跳过页面流元数据缓存"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1250100759",
+      "feature": "adCardSupport",
+      "name": "广告卡片展示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1256703444",
+      "feature": "accountScopedFeatureAccess",
+      "name": "账户范围的功能访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1259783540",
+      "feature": "systemSerialNumberTelemetry",
+      "name": "设备序列号分析记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1269116100",
+      "feature": "isPluginSharingEnabled",
+      "name": "插件共享"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1288674243",
+      "feature": "primaryRuntimeDocumentsPlugin",
+      "name": "主运行时文档插件"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1290093942",
+      "feature": "sharedEntityConversationView",
+      "name": "共享实体会话视图"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1292007209",
+      "feature": "contentDarkModeEnabled",
+      "name": "文档内容深色模式"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1304276663",
+      "feature": "appshotCapture",
+      "name": "应用截图捕获"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1308728241",
+      "feature": "sharedEntityProductView",
+      "name": "共享实体产品视图"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1328034729",
+      "feature": "incremental_tools_legacy_gcp",
+      "name": "旧版 GCP 增量工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1329052020",
+      "feature": "orbitTeamsIntegration",
+      "name": "Orbit Teams 集成"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1336469491",
+      "feature": "redesigned",
+      "name": "作品展示页改版"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1342944728",
+      "feature": "productCardV2",
+      "name": "新版商品卡片"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1345687949",
+      "feature": "chatGptAccountPageAccess",
+      "name": "ChatGPT 账户页面访问控制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1348177552",
+      "feature": "surveyPreopen",
+      "name": "调查问卷预加载"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1355972088",
+      "feature": "rbacEnabled",
+      "name": "工作区角色权限控制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1373825359",
+      "feature": "insertLinkAsText",
+      "name": "以纯文本形式插入链接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1383361741",
+      "feature": "importedConversationsSection",
+      "name": "导入的会话分区"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1400990654",
+      "feature": "durableBusinessConversations",
+      "name": "企业持久会话"
+    },
+    {
+      "section": "feature_gates",
+      "id": "140487509",
+      "feature": "operationDiagnostics",
+      "name": "操作诊断信息"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1405076622",
+      "feature": "codexUsagePlanEligibility",
+      "name": "Codex 使用额度方案资格"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1427398073",
+      "feature": "sharePointEnabled",
+      "name": "SharePoint 文件连接器"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1439503871",
+      "feature": "workspaceOwnerTransferRecovery",
+      "name": "工作区所有者转移恢复"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1442582935",
+      "feature": "searchTitleAndContent",
+      "name": "搜索标题和正文"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1449919238",
+      "feature": "threadWorkingDirectoryConfigRead",
+      "name": "读取会话工作目录配置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1451150366",
+      "feature": "driveParentMetadata",
+      "name": "云端文档父级元数据读取"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1466369684",
+      "feature": "pageStreamSequenceMetadata",
+      "name": "页面流序列元数据处理"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1482884768",
+      "feature": "teenOnboarding",
+      "name": "青少年引导流程"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1490494395",
+      "feature": "fetchThumbnailUrl",
+      "name": "获取文件缩略图地址"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1492523517",
+      "feature": "sidebarInAppBrowser",
+      "name": "侧边栏链接在应用内浏览器打开"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1495249643",
+      "feature": "adsCreditSignupWorkspaceRestriction",
+      "name": "工作区广告额度注册限制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1495408122",
+      "feature": "giftCardPurchase",
+      "name": "礼品卡购买"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1498636858",
+      "feature": "localProjectTaskMembership",
+      "name": "本地项目任务成员状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1506311413",
+      "feature": "isComputerUseGateEnabled",
+      "name": "计算机操作功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1506768434",
+      "feature": "learningCourseReminder",
+      "name": "课程学习提醒"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1509044249",
+      "feature": "imanageEnabled",
+      "name": "iManage 文件连接器"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1516934498",
+      "feature": "recognizedAccountAccessControl",
+      "name": "已识别账户访问控制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1529702798",
+      "feature": "deepResearch",
+      "name": "深度研究"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1532120159",
+      "feature": "useMiniLanguage",
+      "name": "工具请求的紧凑表示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1538937767",
+      "feature": "localThreadStoreCompression",
+      "name": "本地会话存储压缩"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1542198993",
+      "feature": "moonshineNux",
+      "name": "Moonshine 新手引导"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1563544563",
+      "feature": "businessAgentBrowseAvailability",
+      "name": "业务代理浏览功能可用状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "15851580",
+      "feature": "webFileLibraryAccess",
+      "name": "Web 文件库访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1586900161",
+      "feature": "model_catalog_lookup",
+      "name": "模型目录查询"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1603932849",
+      "feature": "turnMetadata",
+      "name": "回合元数据"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1607004611",
+      "feature": "canvasEditorInsertControls",
+      "name": "画布编辑插入工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1613860123",
+      "feature": "optOutEnabled",
+      "name": "广告退出设置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1623794951",
+      "feature": "primaryRuntimePluginMatching",
+      "name": "主运行时插件匹配"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1625797156",
+      "feature": "workModeReonboarding",
+      "name": "工作模式重新引导"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1627064618",
+      "feature": "workspaceMigrationAdminAccess",
+      "name": "工作区迁移管理员访问控制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1644422161",
+      "feature": "sharedLibraryFileUpload",
+      "name": "共享文件库批量上传"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1645387566",
+      "feature": "historySwipeNavigation",
+      "name": "会话历史滑动导航"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1647363619",
+      "feature": "accountStateUpdateSubscription",
+      "name": "账户状态更新订阅"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1655510532",
+      "feature": "petInstallation",
+      "name": "桌面宠物安装"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1663164947",
+      "feature": "isPluginCreatorEnabled",
+      "name": "插件创建入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1675852838",
+      "feature": "passwordsUi",
+      "name": "密码管理界面"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1683748929",
+      "feature": "responseBibliography",
+      "name": "回答参考文献列表"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1701883778",
+      "feature": "composerTip",
+      "name": "输入框提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1705848392",
+      "feature": "entityAutocomplete",
+      "name": "实体自动补全"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1709920343",
+      "feature": "codexBrowserIntegration",
+      "name": "Codex 浏览器功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1711474471",
+      "feature": "inAppBrowser",
+      "name": "应用内浏览器"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1721923866",
+      "feature": "suppressCarouselTouchDragClicks",
+      "name": "抑制轮播图触摸拖动点击"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1727207425",
+      "feature": "connectedHostTurnAnalytics",
+      "name": "连接主机回合分析事件"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1748121887",
+      "feature": "codexUsageCreditMenu",
+      "name": "Codex 使用额度菜单"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1765576907",
+      "feature": "ccaOrchestratorSkills",
+      "name": "CCA 编排技能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1775679520",
+      "feature": "inAppBrowserNavigation",
+      "name": "应用内浏览器导航"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1781180744",
+      "feature": "preciseLocation",
+      "name": "精确位置访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1800847952",
+      "feature": "sharedRoomIdentity",
+      "name": "共享房间请求身份信息"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1806069734",
+      "feature": "messageImpressionTracking",
+      "name": "会话消息曝光记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1811798529",
+      "feature": "autoAuthForSites",
+      "name": "站点自动认证"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1825130190",
+      "feature": "gptPluginMigration",
+      "name": "GPT 插件迁移流程"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1826263232",
+      "feature": "computerAudio",
+      "name": "计算机操作音频"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1827894753",
+      "feature": "onboardingCompletionEntry",
+      "name": "引导完成入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "183193904",
+      "feature": "instantLocalBusinessSidebar",
+      "name": "本地商家即时服务侧栏"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1831960162",
+      "feature": "showAiServiceDisclaimer",
+      "name": "AI 服务免责声明"
+    },
+    {
+      "section": "feature_gates",
+      "id": "183803860",
+      "feature": "artifactTemplatePicker",
+      "name": "工件模板选择器"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1841893773",
+      "feature": "useWindowsPrimaryRuntimeFrameworks",
+      "name": "Windows 主运行时框架"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1843836837",
+      "feature": "pageDownloadCheckpointReuse",
+      "name": "页面下载检查点复用"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1848317837",
+      "feature": "avatarPetInstall",
+      "name": "头像宠物安装"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1855826876",
+      "feature": "siteProjectSettings",
+      "name": "站点项目设置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1862054621",
+      "feature": "m3mEnabled",
+      "name": "M3M 功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1865552295",
+      "feature": "requestPreparationTelemetry",
+      "name": "请求准备过程遥测"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1878141435",
+      "feature": "codexQuestionFeedback",
+      "name": "Codex 提问反馈"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1881408629",
+      "feature": "adPlacementEligibility",
+      "name": "广告展示位资格判断"
+    },
+    {
+      "section": "feature_gates",
+      "id": "188145323",
+      "feature": "cuaPIP",
+      "name": "计算机操作画中画"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1892382740",
+      "feature": "browserUseTinysky",
+      "name": "Tinysky 浏览器运行时"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1895540620",
+      "feature": "checkoutAccountSelection",
+      "name": "购买流程账户选择"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1929707103",
+      "feature": "editorSelectionReconciliation",
+      "name": "编辑器选区协调"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1937177189",
+      "feature": "onePasswordOAuthNavigation",
+      "name": "1Password OAuth 导航"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1939400492",
+      "feature": "imageGallerySlideNavigation",
+      "name": "图片集幻灯片导航"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1946731762",
+      "feature": "m3mOptBackInEligibility",
+      "name": "M3M 重新启用资格"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1948773369",
+      "feature": "adLinkActions",
+      "name": "广告链接操作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1950533395",
+      "feature": "localBusinessRecommendationTracking",
+      "name": "本地商家推荐事件记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "1970737597",
+      "feature": "imageShoppingCheckout",
+      "name": "图像购物结账"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2002769348",
+      "feature": "allowEmptySuggestions",
+      "name": "空内容操作建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2006373213",
+      "feature": "spacesHomeSurfaceTreatment",
+      "name": "工作区首页实验分组"
+    },
+    {
+      "section": "feature_gates",
+      "id": "200883286",
+      "feature": "checkoutPaymentOptions",
+      "name": "结账付款选项"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2031707412",
+      "feature": "imageFileUploads",
+      "name": "图像文件上传"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2042715633",
+      "feature": "developerModeAdminAccess",
+      "name": "开发者模式管理员访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2055603567",
+      "feature": "oneToOnePairingInAppEnabled",
+      "name": "应用内一对一设备配对"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2060455659",
+      "feature": "dropboxEnabled",
+      "name": "Dropbox 文件连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2065253865",
+      "feature": "serverOwnedCheckoutUiMode",
+      "name": "服务端控制结账界面模式"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2073431215",
+      "feature": "personalizedOnboardingRecommendations",
+      "name": "个性化入门推荐"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2092319279",
+      "feature": "spacesHomeImagePrefetch",
+      "name": "工作区首页图像预取"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2107644292",
+      "feature": "sharePointConnectorRestriction",
+      "name": "SharePoint 文件连接限制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2108304519",
+      "feature": "providerItemSync",
+      "name": "提供方项目同步"
+    },
+    {
+      "section": "feature_gates",
+      "id": "211633940",
+      "feature": "incremental_exec_tools",
+      "name": "增量执行工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2120612410",
+      "feature": "serverQueuedFollowUps",
+      "name": "应用服务端跟进请求队列"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2124127696",
+      "feature": "windowsAppshots",
+      "name": "Windows 应用截图"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2128871722",
+      "feature": "apiKeyDaybreak",
+      "name": "API Key 的 Daybreak 功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2151067420",
+      "feature": "virtualTryOnReferencePhotos",
+      "name": "虚拟试穿参考照片"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2154391877",
+      "feature": "slidesPaste",
+      "name": "幻灯片粘贴"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2156661915",
+      "feature": "recommendationCtaGateExposure",
+      "name": "推荐卡片开关曝光记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2160578039",
+      "feature": "customGptFeatures",
+      "name": "自定义 GPT 功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2163293173",
+      "feature": "composerControlsEnabled",
+      "name": "聊天编辑器控件"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2171042036",
+      "feature": "control",
+      "name": "控制功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "217818516",
+      "feature": "environmentPersonalInstructions",
+      "name": "环境个人指令"
+    },
+    {
+      "section": "feature_gates",
+      "id": "218512289",
+      "feature": "background_paginated_rollout_migration",
+      "name": "后台分页历史迁移"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2186196265",
+      "feature": "remotePluginRecommendations",
+      "name": "远程插件推荐"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2199204045",
+      "feature": "includeRequestBreakdown",
+      "name": "包含请求明细"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2200939124",
+      "feature": "segmentedControlStyle",
+      "name": "分段选择控件样式"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2212053825",
+      "feature": "recoverPreReadyFrame",
+      "name": "启动完成前的窗口恢复"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2221440816",
+      "feature": "suppressOpenEndedFeedback",
+      "name": "隐藏开放式反馈问题"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2228930406",
+      "feature": "datasetGateEnabled",
+      "name": "财务数据集访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2238071649",
+      "feature": "showProlite",
+      "name": "Prolite 套餐入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "224248639",
+      "feature": "webFileLibraryEnabled",
+      "name": "网页文件库"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2244853012",
+      "feature": "onePasswordAccountSelection",
+      "name": "1Password 账户选择"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2248001130",
+      "feature": "businessAgentStarterSource",
+      "name": "商家代理会话建议来源"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2251451093",
+      "feature": "deduplicateBrowserSitePrewarm",
+      "name": "网页预热请求去重"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2256010998",
+      "feature": "crossHostHandoff",
+      "name": "跨主机任务移交"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2270286491",
+      "feature": "suppressCarouselShortDragClicks",
+      "name": "抑制轮播图短拖动点击"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2274846837",
+      "feature": "spaceSectionStartMessage",
+      "name": "工作区分区起始消息"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2277470408",
+      "feature": "permissionRequired",
+      "name": "网站标注所需权限"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2279524839",
+      "feature": "dotForward",
+      "name": "Dot 消息转发"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2284336140",
+      "feature": "desktopSearch",
+      "name": "桌面搜索"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2294497676",
+      "feature": "pageOperationDepthAnalytics",
+      "name": "页面操作层级分析"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2303743841",
+      "feature": "artifactSelector",
+      "name": "工件选择器"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2325605103",
+      "feature": "mcpPluginSharing",
+      "name": "MCP 插件共享"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2333235660",
+      "feature": "gitReviewMode",
+      "name": "Git 评审模式"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2334492480",
+      "feature": "daybreakEnabled",
+      "name": "Daybreak 功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2341448765",
+      "feature": "anchoredConversationPreview",
+      "name": "锚点会话预览"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2369306882",
+      "feature": "editGizmoFromConversation",
+      "name": "从会话编辑 GPT"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2369709783",
+      "feature": "cfcPlanEnrollment",
+      "name": "CFC 套餐登记状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2373428540",
+      "feature": "cachedFeatureGateState",
+      "name": "缓存功能开关状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2380644311",
+      "feature": "guardianRuntimeFeatureConfig",
+      "name": "Guardian 运行时功能配置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2401070674",
+      "feature": "workspacePermissionCheck",
+      "name": "工作区权限查询"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2403466022",
+      "feature": "sidebarSectionPrediction",
+      "name": "侧栏会话分区预测"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2419050919",
+      "feature": "presentationTemplateCatalog",
+      "name": "演示文稿模板目录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2423536643",
+      "feature": "isGpuTearingDebugEnabled",
+      "name": "Debug 设置入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2425897452",
+      "feature": "homepageTakeover",
+      "name": "首页接管活动"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2426493371",
+      "feature": "chatgptSearchSourceRequests",
+      "name": "ChatGPT 搜索来源请求"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2437304967",
+      "feature": "desktopCheckout",
+      "name": "桌面端结账"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2439087033",
+      "feature": "instantPresetAutoModelSelection",
+      "name": "即时预设自动模型选择"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2445955646",
+      "feature": "pageOperationAnalytics",
+      "name": "页面操作分析"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2449474194",
+      "feature": "onePasswordOAuthState",
+      "name": "1Password OAuth 状态参数"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2457328746",
+      "feature": "spacesHomeImageThumbnailPrefetch",
+      "name": "工作区首页图像缩略图预取"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2459900521",
+      "feature": "desktopShellClient",
+      "name": "桌面 Shell 客户端"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2468797591",
+      "feature": "oneDriveConnectorRestriction",
+      "name": "OneDrive 文件连接限制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2469870962",
+      "feature": "workspacePolicyAcknowledgmentAutoFocus",
+      "name": "工作区政策确认按钮自动聚焦"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2484414311",
+      "feature": "desktopOverlayDiagnostics",
+      "name": "桌面浮层诊断"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2515239199",
+      "feature": "personalFinanceAccountLinking",
+      "name": "个人财务账户连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2516980968",
+      "feature": "activityPhasesEnabled",
+      "name": "活动阶段显示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2533914996",
+      "feature": "reporting",
+      "name": "性能日志与使用统计"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2537605702",
+      "feature": "isStarterPromptEnabled",
+      "name": "开场提示建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2538587732",
+      "feature": "redemptionExpiryDescription",
+      "name": "兑换到期说明"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2546081482",
+      "feature": "companyAccountProfileMenu",
+      "name": "公司账户资料菜单"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2546594521",
+      "feature": "spacesPageGoogleDocsExport",
+      "name": "工作区页面导出到 Google 文档"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2557402751",
+      "feature": "setupPromptEligibility",
+      "name": "设置提示显示资格"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2564714089",
+      "feature": "connectorUsageGuidelines",
+      "name": "连接器使用指南"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2587870660",
+      "feature": "sponsoredAgentFastLaunch",
+      "name": "赞助商家代理快速启动"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2608972388",
+      "feature": "scopedFeatureAvailability",
+      "name": "作用域内功能可用性"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2617224280",
+      "feature": "recoverSafeStartupPeers",
+      "name": "恢复安全启动伙伴"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2621756053",
+      "feature": "hideTooltipWhenInactive",
+      "name": "非活动时隐藏提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2622009176",
+      "feature": "disableGuardianReuseParentCompaction",
+      "name": "禁用 Guardian 父级压缩复用"
+    },
+    {
+      "section": "feature_gates",
+      "id": "262557526",
+      "feature": "codexSites",
+      "name": "Codex Sites"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2634243883",
+      "feature": "homePageWorktrees",
+      "name": "首页工作树"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2635985366",
+      "feature": "onDemandEnabled",
+      "name": "按需启动"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2638613717",
+      "feature": "adSurveyRequestRouting",
+      "name": "广告问卷请求路由"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2640142438",
+      "feature": "homeConversationSuggestions",
+      "name": "首页会话建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2673474834",
+      "feature": "agentReservations",
+      "name": "商家代理预约"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2693425259",
+      "feature": "dotOnboardingDisclosurePlacement",
+      "name": "Dot 入门引导声明显示位置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2712906802",
+      "feature": "refreshPageAfterTabActivation",
+      "name": "页面标签激活后刷新页面内容"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2716206584",
+      "feature": "ambientSuggestionsFeatureDiscovery",
+      "name": "环境建议的功能发现"
+    },
+    {
+      "section": "feature_gates",
+      "id": "271621120",
+      "feature": "desktopDownloadAvailability",
+      "name": "桌面版下载入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2720466079",
+      "feature": "spacePageConversationLifecycleTracking",
+      "name": "Space 页面会话生命周期跟踪"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2726095122",
+      "feature": "lockedChatActions",
+      "name": "锁定对话操作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2727720686",
+      "feature": "desktopReasoningModelPickerVisibility",
+      "name": "桌面推理不可用时隐藏模型选择器"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2733752831",
+      "feature": "composerPredictionSpaceToAccept",
+      "name": "按空格接受输入建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2744470156",
+      "feature": "shouldShowConversationalOnboarding",
+      "name": "对话式引导展示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2744572089",
+      "feature": "pageSkills",
+      "name": "页面技能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2761268526",
+      "feature": "inAppConnectorConnection",
+      "name": "连接器应用内连接流程"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2785238453",
+      "feature": "localWorktreePrompt",
+      "name": "本地工作树提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2791276931",
+      "feature": "recordAndReplay",
+      "name": "录制与回放"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2794040019",
+      "feature": "teamServiceAccountConnectors",
+      "name": "团队服务账户连接器"
+    },
+    {
+      "section": "feature_gates",
+      "id": "279671486",
+      "feature": "personalAccountMigration",
+      "name": "个人账户迁移"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2797990056",
+      "feature": "mcp20260728",
+      "name": "MCP 2026-07-28 功能集"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2798301859",
+      "feature": "orbitComputerConnection",
+      "name": "Orbit 电脑连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2830112640",
+      "feature": "codexBrowserUtmTracking",
+      "name": "Codex 浏览器 UTM 来源记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2849306825",
+      "feature": "isMultiSelectEnabled",
+      "name": "多项选择"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2860872286",
+      "feature": "wingmanVoiceMode",
+      "name": "Wingman 语音模式"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2871250183",
+      "feature": "browserActivityCard",
+      "name": "浏览器活动卡片"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2880010779",
+      "feature": "unifiedProjects",
+      "name": "统一项目"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2881473956",
+      "feature": "memoryUpdateManagement",
+      "name": "记忆更新管理"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2881922323",
+      "feature": "sitesLibraryAccess",
+      "name": "Sites 文件库访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2889458142",
+      "feature": "includeSubagents",
+      "name": "包含子代理"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2928023172",
+      "feature": "accountDetailSnapshot",
+      "name": "账户详情快照"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2928363964",
+      "feature": "inCallVoiceSettingsSync",
+      "name": "语音通话中的设置同步"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2929091547",
+      "feature": "localProjectNavigation",
+      "name": "本地项目导航"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2929582856",
+      "feature": "update_required",
+      "name": "客户端版本停用"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2942012831",
+      "feature": "voiceAudioRouteSync",
+      "name": "语音音频路由同步"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2957382457",
+      "feature": "enableInlineDil",
+      "name": "内联 DIL 渲染"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2958834185",
+      "feature": "disable_client_update",
+      "name": "禁用客户端内更新"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2964505760",
+      "feature": "sharedDotCustomInstructionsEditor",
+      "name": "共享 Dot 自定义指令编辑界面"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2981678837",
+      "feature": "showPersonalizePrompts",
+      "name": "显示个性化提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2988543530",
+      "feature": "shopping",
+      "name": "购物功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "2996869800",
+      "feature": "voiceStreaming",
+      "name": "语音流式输出"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3001618585",
+      "feature": "googleDriveEnabled",
+      "name": "Google Drive 文件连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3006504627",
+      "feature": "recognizedAccountContext",
+      "name": "已识别账户的用户身份上下文"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3009531526",
+      "feature": "spotlight",
+      "name": "Spotlight 入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3011042580",
+      "feature": "followupCapabilitiesStateEvaluation",
+      "name": "跟进请求能力状态评估"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3012464398",
+      "feature": "paidVoiceBackendReasoningEffortSuppression",
+      "name": "付费语音会话省略后端推理强度参数"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3025051138",
+      "feature": "mcpAppModelContextAttachments",
+      "name": "MCP 应用模型上下文附件"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3033586454",
+      "feature": "documentExports",
+      "name": "文档导出"
+    },
+    {
+      "section": "feature_gates",
+      "id": "303843376",
+      "feature": "exportToGoogleDrive",
+      "name": "导出到 Google Drive"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3046515807",
+      "feature": "turnToolCallGateTelemetry",
+      "name": "回合工具调用开关状态记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3051137006",
+      "feature": "aeonRoomAttachmentUploadLimit",
+      "name": "Aeon 会话附件上传大小上限"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3079718369",
+      "feature": "disable_auto_download",
+      "name": "禁用 Sparkle 自动下载"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3086018649",
+      "feature": "temporalWorkRecommendationSource",
+      "name": "工作公告时间推荐来源"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3091128584",
+      "feature": "workspacePluginUploadPermissionCheck",
+      "name": "工作区插件上传权限检查"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3097504420",
+      "feature": "remotePluginMarketplace",
+      "name": "远程插件市场"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3097567806",
+      "feature": "streamRequestRecovery",
+      "name": "对话流请求恢复"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3099979362",
+      "feature": "libraryFileAttachmentPolicy",
+      "name": "文件库附件筛选"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3099996621",
+      "feature": "lazyTrustedWorker",
+      "name": "按需启动可信工作进程"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3140307799",
+      "feature": "adSurvey",
+      "name": "广告问卷"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3142691021",
+      "feature": "personalizedPromptSuggestions",
+      "name": "个性化提示建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3150044490",
+      "feature": "shouldUseTeenOnboarding",
+      "name": "青少年引导体验"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3157804138",
+      "feature": "personalizationEnabled",
+      "name": "个性化功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3194776735",
+      "feature": "businessesMap",
+      "name": "商家地图"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3203613120",
+      "feature": "externalAgentImportProviders",
+      "name": "外部编程代理导入来源"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3207467860",
+      "feature": "codexMicro",
+      "name": "Codex Micro 集成"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3224986812",
+      "feature": "boxEnabled",
+      "name": "Box 文件连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3226734443",
+      "feature": "siteShareButton",
+      "name": "站点分享按钮"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3227049108",
+      "feature": "workDomainOpenAccess",
+      "name": "工作域名开放访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3240576626",
+      "feature": "tatertotTool",
+      "name": "Tatertot 工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3271300697",
+      "feature": "orbitLocalMeetingRecording",
+      "name": "Orbit 本地会议录制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3273088957",
+      "feature": "teamAutomationCreation",
+      "name": "自动化团队创建"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3276016658",
+      "feature": "adsCreditWorkspaceOwnerEntry",
+      "name": "广告额度注册的工作区所有者结账入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3283824397",
+      "feature": "workspacePersonalMigrationEligibility",
+      "name": "工作区个人账户迁移资格"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3300544265",
+      "feature": "cyberTrustedAccess",
+      "name": "Cyber 可信访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3312776353",
+      "feature": "includeCompactSummary",
+      "name": "附带精简摘要"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3324393338",
+      "feature": "moveAutomationsGuidanceToTools",
+      "name": "将自动化指引移至工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "336805716",
+      "feature": "incremental_tools_legacy",
+      "name": "旧版增量工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3371896889",
+      "feature": "blobUploadRetryRecovery",
+      "name": "附件上传恢复重试"
+    },
+    {
+      "section": "feature_gates",
+      "id": "337408568",
+      "feature": "nodeReplEnforceModelCheck",
+      "name": "Node REPL 模型检查"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3376055906",
+      "feature": "subscriptionCancellationSurvey",
+      "name": "取消订阅调查"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3380230452",
+      "feature": "daybreakDefaultEnabled",
+      "name": "Daybreak 默认启用状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3387372448",
+      "feature": "blockPaidVoiceBackendReasoningEffortSuppression",
+      "name": "阻止付费语音会话省略后端推理强度参数"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3398492218",
+      "feature": "walletEnrollmentEntry",
+      "name": "钱包登记入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3427809700",
+      "feature": "intentSuggestionsEnabled",
+      "name": "文件操作意图建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3453210147",
+      "feature": "copyAllSavedMemories",
+      "name": "复制全部已保存记忆"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3461971912",
+      "feature": "socialSharing",
+      "name": "社交分享"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3466753652",
+      "feature": "memoryInProjects",
+      "name": "项目内记忆"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3486032683",
+      "feature": "dotBrowserUse",
+      "name": "Dot 浏览器操作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3487373434",
+      "feature": "autoReviewDenialApprovalAction",
+      "name": "自动评审拒绝后的批准与单次重试"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3488289778",
+      "feature": "isSkysightEnabled",
+      "name": "Skysight 功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3496322927",
+      "feature": "artifactFeedbackSourceContext",
+      "name": "成果反馈源码上下文"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3507625507",
+      "feature": "postLoginStatsigGateTelemetry",
+      "name": "登录后 Statsig 功能状态统计"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3520348126",
+      "feature": "sharedThreadFeatureAccess",
+      "name": "共享会话功能访问状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3533491684",
+      "feature": "modelRequestContextTracking",
+      "name": "模型请求上下文记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3556498683",
+      "feature": "spacesCommentAndPermissionTelemetry",
+      "name": "Spaces 评论与权限操作统计"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3561799561",
+      "feature": "filteredWorkHomeItems",
+      "name": "工作主页项目筛选"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3569283526",
+      "feature": "artifactFeedbackAttachment",
+      "name": "成果反馈附件"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3574573347",
+      "feature": "editMessageInlineSystemHints",
+      "name": "编辑消息时保留内联系统提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3583034603",
+      "feature": "onedrive",
+      "name": "OneDrive 文件连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3586164449",
+      "feature": "libraryBatchUpload",
+      "name": "文件库批量上传"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3599582195",
+      "feature": "apiKeyModelDiscovery",
+      "name": "API Key 模型发现"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3600660324",
+      "feature": "showGo",
+      "name": "Go 套餐入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3602298601",
+      "feature": "pasteFileThresholdExperiment",
+      "name": "粘贴内容转文件阈值实验"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3605919906",
+      "feature": "businessAccountSwitching",
+      "name": "企业账号切换"
+    },
+    {
+      "section": "feature_gates",
+      "id": "360649634",
+      "feature": "realtimePageAttachment",
+      "name": "实时页面关联"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3609742639",
+      "feature": "searchLibraryImageLoading",
+      "name": "搜索库图片加载"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3613624449",
+      "feature": "dotVoiceStartup",
+      "name": "启动时准备 Dot 语音"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3624924225",
+      "feature": "spacesPageCommandInteractionTelemetry",
+      "name": "Spaces 页面命令交互统计"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3646210497",
+      "feature": "openAIGoLinksEnabled",
+      "name": "打开 OpenAI Go 链接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3654803918",
+      "feature": "voicePostCallCommitWait",
+      "name": "语音通话结束后的提交等待"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3656984380",
+      "feature": "chatgptHeaderUpgradeOffer",
+      "name": "页眉升级优惠提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3681340459",
+      "feature": "saveResponseEnabled",
+      "name": "保存回复状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3696110188",
+      "feature": "workOnboardingTaskTiles",
+      "name": "工作模式引导任务卡片"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3699899684",
+      "feature": "documentAssistantActions",
+      "name": "文档助手操作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3700715519",
+      "feature": "linkFiles",
+      "name": "通过链接引用文件"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3724118644",
+      "feature": "managedWorktreeModeSwitch",
+      "name": "托管工作树模式切换"
+    },
+    {
+      "section": "feature_gates",
+      "id": "373584444",
+      "feature": "conversationHistorySearch",
+      "name": "会话历史搜索"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3740392173",
+      "feature": "inAppPricing",
+      "name": "应用内定价"
+    },
+    {
+      "section": "feature_gates",
+      "id": "375130565",
+      "feature": "worktreesSettings",
+      "name": "工作树设置页面"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3754576034",
+      "feature": "shopImageSidebarAction",
+      "name": "商店图片侧栏操作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3758720244",
+      "feature": "cloudCustomInstructions",
+      "name": "云端自定义指令"
+    },
+    {
+      "section": "feature_gates",
+      "id": "376607447",
+      "feature": "replaceLatestResponse",
+      "name": "替换最新回复"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3776372602",
+      "feature": "branchBeforePrompt",
+      "name": "在提示前创建分支"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3795342290",
+      "feature": "spaceLibraryImagePreviewPrefetch",
+      "name": "Space 图片预览预取"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3807790952",
+      "feature": "slideWidgetPreviewCapture",
+      "name": "幻灯片组件预览截图"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3816307151",
+      "feature": "cloudInstructionsEnabled",
+      "name": "云端指令"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3846539883",
+      "feature": "fastLaunch",
+      "name": "商家代理快速启动"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3856252093",
+      "feature": "financeSourceControl",
+      "name": "Finance 源代码管理工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3857987738",
+      "feature": "workDefaultAnnouncement",
+      "name": "工作模式默认设置公告"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3867826347",
+      "feature": "realtimeVoiceFeatureAccess",
+      "name": "实时语音功能访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3878139664",
+      "feature": "useSheepEndpoint",
+      "name": "使用 Sheep 服务端点"
+    },
+    {
+      "section": "feature_gates",
+      "id": "387862815",
+      "feature": "projectlessRemotePluginSecurity",
+      "name": "无项目工作区的远程插件安全设置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3882435831",
+      "feature": "aeonCloudThread",
+      "name": "Aeon 云端会话"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3886466923",
+      "feature": "rotatingFallback",
+      "name": "轮换备用端点"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3901104270",
+      "feature": "automationPlanPreview",
+      "name": "自动化计划预览"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3901278269",
+      "feature": "guardianDenialReconsideration",
+      "name": "Guardian 拒绝后重新评估"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3909937021",
+      "feature": "usageSettingsAccess",
+      "name": "用量设置访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3915811017",
+      "feature": "daybreakProgramPropagation",
+      "name": "Daybreak 程序选择传递"
+    },
+    {
+      "section": "feature_gates",
+      "id": "392607222",
+      "feature": "locationSharingDeniedFallback",
+      "name": "位置共享被拒时的提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3941040396",
+      "feature": "workHomeComposerFileSearch",
+      "name": "工作主页撰写器文件搜索"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3956214348",
+      "feature": "workFileMentionProviderFiltering",
+      "name": "工作文件提及来源筛选"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3959961672",
+      "feature": "privacyCenterSidebarLink",
+      "name": "侧栏隐私中心入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3991141468",
+      "feature": "hideCarouselLeadingEdgeFade",
+      "name": "隐藏轮播首端渐隐效果"
+    },
+    {
+      "section": "feature_gates",
+      "id": "3995005112",
+      "feature": "connectorEndpointOrigins",
+      "name": "连接器端点来源限制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4020418403",
+      "feature": "localAutomations",
+      "name": "本地自动化"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4024589593",
+      "feature": "suppressCarouselSwipeClicks",
+      "name": "抑制轮播滑动点击"
+    },
+    {
+      "section": "feature_gates",
+      "id": "403472035",
+      "feature": "appLifecycle",
+      "name": "应用生命周期管理"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4051670049",
+      "feature": "pageChatSynchronization",
+      "name": "页面与会话同步"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4059753351",
+      "feature": "workspaceDir",
+      "name": "工作区目录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4061064632",
+      "feature": "braveBrowserShortcutHint",
+      "name": "Brave 浏览器快捷键提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4062310775",
+      "feature": "longAudioTranscriptionModelSelection",
+      "name": "长音频转写模型选择"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4063423961",
+      "feature": "pageReadPermissionRevalidation",
+      "name": "页面读取权限重新校验"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4070967303",
+      "feature": "sharePageToWorkspace",
+      "name": "将页面分享至工作区"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4072601018",
+      "feature": "personalDotSetup",
+      "name": "Dot 个人设置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4073551672",
+      "feature": "businessCheckoutOfferFlow",
+      "name": "企业版结账优惠流程"
+    },
+    {
+      "section": "feature_gates",
+      "id": "410065390",
+      "feature": "isExternalBrowserUseGateEnabled",
+      "name": "外部浏览器操作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4101895715",
+      "feature": "imageCardDisplayTypes",
+      "name": "图像卡片显示类型"
+    },
+    {
+      "section": "feature_gates",
+      "id": "410262010",
+      "feature": "isBrowserAgentGateEnabled",
+      "name": "浏览器代理"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4128908571",
+      "feature": "threadTurnSummaries",
+      "name": "会话回合摘要"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4131705479",
+      "feature": "inAppBrowserUseHistory",
+      "name": "内置浏览器操作历史"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4135903789",
+      "feature": "personalFinanceTaxCheckupAccess",
+      "name": "个人财务税务检查入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4157559322",
+      "feature": "shareThread",
+      "name": "会话分享"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4172193279",
+      "feature": "businessAgentMetadataRecovery",
+      "name": "商家代理资料恢复"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4185326558",
+      "feature": "assistantRevisionsEnabled",
+      "name": "助手文字修订功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4189971933",
+      "feature": "adExternalReturnSource",
+      "name": "广告外部跳转来源标记"
+    },
+    {
+      "section": "feature_gates",
+      "id": "419294242",
+      "feature": "computerUseAvailability",
+      "name": "计算机操作可用性"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4193140384",
+      "feature": "spacesNativeExportTelemetry",
+      "name": "Spaces 原生导出统计"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4218407052",
+      "feature": "curatedRemoteMarketplace",
+      "name": "精选远程插件市场"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4226282475",
+      "feature": "permissionRefresh",
+      "name": "会话权限刷新"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4226594927",
+      "feature": "pageOperationMetrics",
+      "name": "页面操作统计"
+    },
+    {
+      "section": "feature_gates",
+      "id": "423161634",
+      "feature": "writingBlocks",
+      "name": "写作内容块"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4249245021",
+      "feature": "meetingJoinAndListen",
+      "name": "会议加入与聆听"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4251230779",
+      "feature": "sharedSnapshotHandoff",
+      "name": "共享快照会话移交"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4259148646",
+      "feature": "gitContext",
+      "name": "Git 上下文"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4263582812",
+      "feature": "useBackendAppcast",
+      "name": "服务端应用更新信息"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4285716042",
+      "feature": "workspaceMessagesAndSuggestions",
+      "name": "工作区消息与建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4290031608",
+      "feature": "cumberbatchBackgroundPrediction",
+      "name": "Cumberbatch 后台回复预测"
+    },
+    {
+      "section": "feature_gates",
+      "id": "4290238484",
+      "feature": "selectionMoreDetailsAction",
+      "name": "选中文本详情操作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "434870280",
+      "feature": "publishResponseWidgets",
+      "name": "分享回复组件"
+    },
+    {
+      "section": "feature_gates",
+      "id": "443727182",
+      "feature": "showConversationStarters",
+      "name": "商家代理会话建议"
+    },
+    {
+      "section": "feature_gates",
+      "id": "444626067",
+      "feature": "fileLinkReferences",
+      "name": "云盘文件链接引用"
+    },
+    {
+      "section": "feature_gates",
+      "id": "451195040",
+      "feature": "chatGptFilePreview",
+      "name": "ChatGPT 文件预览"
+    },
+    {
+      "section": "feature_gates",
+      "id": "459748632",
+      "feature": "multiWindow",
+      "name": "多个窗口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "463790362",
+      "feature": "persistWorkLastUsedModel",
+      "name": "保存工作模式上次使用的模型"
+    },
+    {
+      "section": "feature_gates",
+      "id": "464214881",
+      "feature": "teamCheckoutInvalidFieldAutoFocus",
+      "name": "团队结账无效字段定位"
+    },
+    {
+      "section": "feature_gates",
+      "id": "471313770",
+      "feature": "statsigGates",
+      "name": "桌面能力开关"
+    },
+    {
+      "section": "feature_gates",
+      "id": "473637331",
+      "feature": "selectionToolbarAddSelectedText",
+      "name": "选中文本工具栏添加文本"
+    },
+    {
+      "section": "feature_gates",
+      "id": "480201556",
+      "feature": "pagePromptToChat",
+      "name": "将页面提示词转为会话"
+    },
+    {
+      "section": "feature_gates",
+      "id": "489096038",
+      "feature": "conversationalPlusOnboarding",
+      "name": "对话式 Plus 引导"
+    },
+    {
+      "section": "feature_gates",
+      "id": "491279851",
+      "feature": "starredConversationItems",
+      "name": "会话收藏项目支持"
+    },
+    {
+      "section": "feature_gates",
+      "id": "500337272",
+      "feature": "globalPrivacyControlEnabled",
+      "name": "全局隐私控制支持"
+    },
+    {
+      "section": "feature_gates",
+      "id": "507055138",
+      "feature": "m3mOptBackIn",
+      "name": "M3M 重新启用入口"
+    },
+    {
+      "section": "feature_gates",
+      "id": "510816968",
+      "feature": "unifiedComposer",
+      "name": "统一输入框"
+    },
+    {
+      "section": "feature_gates",
+      "id": "512083054",
+      "feature": "modelAccess",
+      "name": "Daybreak 模型访问权限"
+    },
+    {
+      "section": "feature_gates",
+      "id": "521049492",
+      "feature": "sitePluginMatching",
+      "name": "站点插件匹配"
+    },
+    {
+      "section": "feature_gates",
+      "id": "523386142",
+      "feature": "sharepoint",
+      "name": "SharePoint 文件连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "548063743",
+      "feature": "preparePrimaryDotVoiceAtStartup",
+      "name": "启动时准备 Dot 语音"
+    },
+    {
+      "section": "feature_gates",
+      "id": "553358387",
+      "feature": "libraryAvailabilityWait",
+      "name": "等待资料库可用"
+    },
+    {
+      "section": "feature_gates",
+      "id": "553767319",
+      "feature": "siteUnpublishedStatus",
+      "name": "站点未发布状态"
+    },
+    {
+      "section": "feature_gates",
+      "id": "555695005",
+      "feature": "streamingLiveText",
+      "name": "实时语音文本流式显示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "556188542",
+      "feature": "untrusted_as_tool_output",
+      "name": "将不可信内容视为工具输出"
+    },
+    {
+      "section": "feature_gates",
+      "id": "570433461",
+      "feature": "unifiedWorkspaceNameEnabled",
+      "name": "统一工作区名称"
+    },
+    {
+      "section": "feature_gates",
+      "id": "573202630",
+      "feature": "virtualTryOnSettings",
+      "name": "虚拟试穿设置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "586515394",
+      "feature": "betweenTurnDiffCapture",
+      "name": "回合间代码差异记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "599590355",
+      "feature": "turnPreparation",
+      "name": "回合预先准备"
+    },
+    {
+      "section": "feature_gates",
+      "id": "618349193",
+      "feature": "mfaSmsEnabled",
+      "name": "短信多重身份验证"
+    },
+    {
+      "section": "feature_gates",
+      "id": "620613358",
+      "feature": "macOSFeatureAvailability",
+      "name": "macOS 功能可用性"
+    },
+    {
+      "section": "feature_gates",
+      "id": "623263923",
+      "feature": "codexBrowser",
+      "name": "Codex 浏览器功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "637432221",
+      "feature": "isAppgenEnabled",
+      "name": "应用生成"
+    },
+    {
+      "section": "feature_gates",
+      "id": "655645641",
+      "feature": "instantPresetModelSelectionEligibility",
+      "name": "即时预设模型选择资格"
+    },
+    {
+      "section": "feature_gates",
+      "id": "661154658",
+      "feature": "pageDuplication",
+      "name": "页面复制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "663642302",
+      "feature": "appgenAnalytics",
+      "name": "应用生成分析页"
+    },
+    {
+      "section": "feature_gates",
+      "id": "665873859",
+      "feature": "ads",
+      "name": "广告展示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "667768980",
+      "feature": "voiceAudioDeviceSelection",
+      "name": "语音音频设备设置"
+    },
+    {
+      "section": "feature_gates",
+      "id": "675831937",
+      "feature": "rtpTimestampCapture",
+      "name": "实时音频 RTP 时间戳采集"
+    },
+    {
+      "section": "feature_gates",
+      "id": "684824188",
+      "feature": "productEntitySharing",
+      "name": "产品实体分享"
+    },
+    {
+      "section": "feature_gates",
+      "id": "691637495",
+      "feature": "walletEnrollment",
+      "name": "钱包注册"
+    },
+    {
+      "section": "feature_gates",
+      "id": "703400933",
+      "feature": "conversationSearchRequestEligibility",
+      "name": "会话搜索请求资格检查"
+    },
+    {
+      "section": "feature_gates",
+      "id": "735391738",
+      "feature": "learningPluginAutoPin",
+      "name": "学习插件安装后自动固定"
+    },
+    {
+      "section": "feature_gates",
+      "id": "762338578",
+      "feature": "nativeCheckpointRead",
+      "name": "读取本机检查点"
+    },
+    {
+      "section": "feature_gates",
+      "id": "775990392",
+      "feature": "cloudRoomLiveState",
+      "name": "云端会话实时状态同步"
+    },
+    {
+      "section": "feature_gates",
+      "id": "782250190",
+      "feature": "gptMigrationPreview",
+      "name": "GPT 迁移预览"
+    },
+    {
+      "section": "feature_gates",
+      "id": "798638120",
+      "feature": "connectorGate",
+      "name": "连接器访问控制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "800714400",
+      "feature": "useWindowsCoreRuntimeFrameworks",
+      "name": "Windows 核心运行时框架"
+    },
+    {
+      "section": "feature_gates",
+      "id": "805150919",
+      "feature": "pageRealtimeSessions",
+      "name": "页面实时会话"
+    },
+    {
+      "section": "feature_gates",
+      "id": "805359895",
+      "feature": "presentationDuplicateAcceleration",
+      "name": "演示文稿内容加速复制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "81958737",
+      "feature": "themeAccentCustomization",
+      "name": "主题强调色自定义"
+    },
+    {
+      "section": "feature_gates",
+      "id": "821992342",
+      "feature": "pageCollaboration",
+      "name": "页面协作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "837173577",
+      "feature": "reuseExisting",
+      "name": "复用现有应用生成项目"
+    },
+    {
+      "section": "feature_gates",
+      "id": "839469903",
+      "feature": "featureAvailabilityCheck",
+      "name": "功能可用性检查"
+    },
+    {
+      "section": "feature_gates",
+      "id": "853110088",
+      "feature": "workspaceTeamManagement",
+      "name": "工作区团队管理"
+    },
+    {
+      "section": "feature_gates",
+      "id": "860087795",
+      "feature": "mcp_shared_repl_cwd",
+      "name": "MCP 共享 REPL 工作目录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "867377638",
+      "feature": "accountFileConnectorAvailability",
+      "name": "账户文件连接器可用性"
+    },
+    {
+      "section": "feature_gates",
+      "id": "876710843",
+      "feature": "planSkill",
+      "name": "计划技能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "880143584",
+      "feature": "realtimeSessionTraceUpload",
+      "name": "实时会话记录上传"
+    },
+    {
+      "section": "feature_gates",
+      "id": "88729972",
+      "feature": "activeBrowserTabTracking",
+      "name": "活动浏览器标签页跟踪"
+    },
+    {
+      "section": "feature_gates",
+      "id": "890187595",
+      "feature": "personalizationSettingsAccess",
+      "name": "个性化设置功能访问"
+    },
+    {
+      "section": "feature_gates",
+      "id": "912212197",
+      "feature": "anonymousAds",
+      "name": "未登录用户广告展示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "926015898",
+      "feature": "conversationKeywordSearch",
+      "name": "会话关键词搜索"
+    },
+    {
+      "section": "feature_gates",
+      "id": "93596649",
+      "feature": "preferMxc",
+      "name": "优先使用 MXC 连接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "941727706",
+      "feature": "dotConnectionReconnect",
+      "name": "Dot 连接重连"
+    },
+    {
+      "section": "feature_gates",
+      "id": "970190263",
+      "feature": "activeRootThreadValidation",
+      "name": "活动根线程状态检查"
+    },
+    {
+      "section": "feature_gates",
+      "id": "971852422",
+      "feature": "serviceAccountConnectorManagement",
+      "name": "服务账号连接器管理"
+    },
+    {
+      "section": "feature_gates",
+      "id": "972228833",
+      "feature": "recommendationDiversityGateExposure",
+      "name": "多样性推荐开关曝光记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "983842163",
+      "feature": "screenshotSelection",
+      "name": "截图区域选择"
+    },
+    {
+      "section": "feature_gates",
+      "id": "994921855",
+      "feature": "realtimeAudioFeatureAvailability",
+      "name": "实时音频功能可用性"
+    },
+    {
+      "section": "feature_gates",
+      "id": "996717990",
+      "feature": "presentationDuplicateAction",
+      "name": "演示文稿内容复制操作"
+    },
+    {
+      "section": "feature_gates",
+      "id": "997054239",
+      "feature": "voiceSessionMediaRendering",
+      "name": "语音会话媒体状态显示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "chatgpt-spaces-sheets-desktop-cloud-tools",
+      "feature": "chatgpt-spaces-sheets-desktop-cloud-tools",
+      "name": "桌面云端表格工具"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-airpods-mute",
+      "feature": "codex-airpods-mute",
+      "name": "AirPods 静音控制"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-bounded-cloud-history",
+      "feature": "codex-app-bounded-cloud-history",
+      "name": "受限云端历史记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-cca-queued-follow-ups",
+      "feature": "codex-app-cca-queued-follow-ups",
+      "name": "CCA 排队后续消息"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-cca-worktrees",
+      "feature": "codex-app-cca-worktrees",
+      "name": "CCA 工作树支持"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-cloud-changes-chunked-transport",
+      "feature": "codex-app-cloud-changes-chunked-transport",
+      "name": "云端变更分块传输"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-cloud-custom-instructions",
+      "feature": "codex-app-cloud-custom-instructions",
+      "name": "云端自定义指令"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-cloud-recents-from-thread-list",
+      "feature": "codex-app-cloud-recents-from-thread-list",
+      "name": "从线程列表读取云端最近记录"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-cumberbatch-interrupt-on-cancel",
+      "feature": "codex-app-cumberbatch-interrupt-on-cancel",
+      "name": "取消时中断 Cumberbatch 请求"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-daybreak-access",
+      "feature": "codex-app-daybreak-access",
+      "name": "Daybreak 访问权限"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-daybreak-from-model-catalog",
+      "feature": "codex-app-daybreak-from-model-catalog",
+      "name": "从模型目录启用 Daybreak"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-defer-thread-images",
+      "feature": "codex-app-defer-thread-images",
+      "name": "延迟加载线程图片"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-macos-page-universal-links",
+      "feature": "codex-app-macos-page-universal-links",
+      "name": "macOS 页面通用链接"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-serial-number",
+      "feature": "codex-app-serial-number",
+      "name": "设备序列号读取"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-server-queued-follow-ups",
+      "feature": "codex-app-server-queued-follow-ups",
+      "name": "应用服务器排队后续消息"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-sidebar-sync",
+      "feature": "codex-app-sidebar-sync",
+      "name": "侧边栏同步"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-skydive",
+      "feature": "codex-app-skydive",
+      "name": "Skydive macOS 升级提示"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-synced-skill-import",
+      "feature": "codex-app-synced-skill-import",
+      "name": "同步技能导入"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-thread-timeline-history",
+      "feature": "codex-app-thread-timeline-history",
+      "name": "线程时间线历史"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-app-turn-metadata",
+      "feature": "codex-app-turn-metadata",
+      "name": "回合元数据"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-unified-custom-instructions",
+      "feature": "codex-unified-custom-instructions",
+      "name": "统一自定义指令"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex-worktree-creation-preference",
+      "feature": "codex-worktree-creation-preference",
+      "name": "工作树创建偏好"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_app_daily_mac_push_registration",
+      "feature": "codex_app_daily_mac_push_registration",
+      "name": "macOS 每日推送注册"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_browser_bookmarks",
+      "feature": "codex_browser_bookmarks",
+      "name": "浏览器书签"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_cloud_add_user_message",
+      "feature": "codex_cloud_add_user_message",
+      "name": "云端添加用户消息"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_daybreak_program_propagation",
+      "feature": "codex_daybreak_program_propagation",
+      "name": "Daybreak 程序传递"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_desktop_cloud_previews",
+      "feature": "codex_desktop_cloud_previews",
+      "name": "桌面云端预览"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_desktop_idle_updates_default_on",
+      "feature": "idle_auto_update",
+      "name": "空闲时自动更新默认开启"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_desktop_quic_ssh",
+      "feature": "codex_desktop_quic_ssh",
+      "name": "桌面 QUIC SSH"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_desktop_secret_auth_storage",
+      "feature": "codex_desktop_secret_auth_storage",
+      "name": "认证密钥安全存储"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_desktop_webview_delivery",
+      "feature": "codex_desktop_webview_delivery",
+      "name": "桌面 WebView 更新分发"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_desktop_webview_kill_switch",
+      "feature": "codex_desktop_webview_kill_switch",
+      "name": "桌面 WebView 更新停用开关"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_rollout_api_key_daybreak",
+      "feature": "codex_rollout_api_key_daybreak",
+      "name": "Daybreak API 密钥功能"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_rollout_api_key_model_discovery",
+      "feature": "codex_rollout_api_key_model_discovery",
+      "name": "Daybreak API 密钥模型发现"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_rollout_desktop_global_state_sqlite",
+      "feature": "codex_rollout_desktop_global_state_sqlite",
+      "name": "桌面全局状态 SQLite 存储"
+    },
+    {
+      "section": "feature_gates",
+      "id": "codex_unified_projects",
+      "feature": "codex_unified_projects",
+      "name": "统一项目"
+    },
+    {
+      "section": "feature_gates",
+      "id": "dot_listen_eligible",
+      "feature": "dot_listen_eligible",
+      "name": "Dot Listen 使用资格"
+    },
+    {
+      "section": "feature_gates",
+      "id": "lenovo_preload_reward_device_serial",
+      "feature": "lenovo_preload_reward_device_serial",
+      "name": "预装奖励设备序列号读取"
+    },
+    {
+      "section": "feature_gates",
+      "id": "meetings_internal_account_access",
+      "feature": "meetings_internal_account_access",
+      "name": "会议内部账户访问"
+    }
+  ]
+}
