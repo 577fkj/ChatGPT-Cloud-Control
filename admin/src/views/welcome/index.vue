@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { api, date, download, type ReplayReview } from "@/api/cloud";
 import ReplayReviewPanel from "@/views/cloud/replay-review.vue";
 import JsonEditor from "@/components/JsonEditor/index.vue";
@@ -19,6 +19,7 @@ const errorDialog = ref(false);
 const errorText = ref("");
 const openingDetail = ref("");
 const openingReplay = ref(0);
+const deletingRequest = ref(0);
 const exportingHar = ref(false);
 const savingRetention = ref(false);
 let refreshSequence = 0;
@@ -46,6 +47,7 @@ function interacting() {
     errorDialog.value ||
     openingDetail.value ||
     openingReplay.value ||
+    deletingRequest.value ||
     exportingHar.value ||
     savingRetention.value ||
     document.activeElement?.matches("input, textarea, [contenteditable=true]")
@@ -129,6 +131,26 @@ async function showDetail(row: any, tab = "decoded") {
   } catch {
   } finally {
     openingDetail.value = "";
+  }
+}
+async function removeRequest(row: any) {
+  if (deletingRequest.value) return;
+  try {
+    await ElMessageBox.confirm("删除此客户端记录？", "删除客户端记录", {
+      type: "warning",
+      confirmButtonText: "删除",
+      cancelButtonText: "取消"
+    });
+  } catch {
+    return;
+  }
+  deletingRequest.value = row.id;
+  try {
+    await api("delete", `requests/${row.id}`);
+    await refresh();
+  } catch {
+  } finally {
+    deletingRequest.value = 0;
   }
 }
 async function openReplay(row: any) {
@@ -355,14 +377,15 @@ onUnmounted(() => {
             }}</el-tag>
           </template></el-table-column
         >
-        <el-table-column label="操作" width="225" fixed="right"
+        <el-table-column label="操作" width="285" fixed="right"
           ><template #default="{ row }">
             <el-button
               link
               type="primary"
               :loading="openingDetail === `${row.id}/decoded`"
               :disabled="
-                !!openingDetail && openingDetail !== `${row.id}/decoded`
+                !!deletingRequest ||
+                (!!openingDetail && openingDetail !== `${row.id}/decoded`)
               "
               @click="showDetail(row)"
               >解密内容</el-button
@@ -372,7 +395,8 @@ onUnmounted(() => {
               type="primary"
               :loading="openingDetail === `${row.id}/headers`"
               :disabled="
-                !!openingDetail && openingDetail !== `${row.id}/headers`
+                !!deletingRequest ||
+                (!!openingDetail && openingDetail !== `${row.id}/headers`)
               "
               @click="showDetail(row, 'headers')"
               >详情</el-button
@@ -380,9 +404,19 @@ onUnmounted(() => {
               link
               type="primary"
               :loading="openingReplay === row.id"
-              :disabled="!!openingReplay && openingReplay !== row.id"
+              :disabled="
+                !!deletingRequest ||
+                (!!openingReplay && openingReplay !== row.id)
+              "
               @click="openReplay(row)"
               >重发</el-button
+            ><el-button
+              link
+              type="danger"
+              :loading="deletingRequest === row.id"
+              :disabled="!!deletingRequest && deletingRequest !== row.id"
+              @click="removeRequest(row)"
+              >删除</el-button
             >
           </template></el-table-column
         >

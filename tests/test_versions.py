@@ -117,6 +117,22 @@ def test_per_version_retention_numeric_order_and_response_persistence(service, t
     second.state.store.db.close()
 
 
+def test_delete_request_record_updates_version_history(service):
+    _, client, _ = service
+    original_id = client.get("/api/requests").json()[0]["id"]
+    response = client.post("/v1/initialize", json={"user": {"appVersion": "26.10"}})
+    response.raise_for_status()
+    retained_id = int(response.headers["X-AB-Request-ID"])
+
+    deleted = client.delete(f"/api/requests/{original_id}")
+
+    assert deleted.status_code == 200
+    assert client.get(f"/api/requests/{original_id}").status_code == 404
+    assert [row["version"] for row in client.get("/api/request-versions").json()["items"]] == ["26.10"]
+    assert [row["id"] for row in client.get("/api/requests?version=26.10").json()] == [retained_id]
+    assert client.delete(f"/api/requests/{original_id}").status_code == 404
+
+
 def test_old_request_database_migrates_versions(tmp_path):
     with sqlite3.connect(tmp_path / "state.sqlite3") as db:
         db.execute("CREATE TABLE requests (id INTEGER PRIMARY KEY AUTOINCREMENT, created REAL, source TEXT, url TEXT, headers TEXT, body BLOB, decoded TEXT, encoding TEXT, response TEXT, error TEXT)")

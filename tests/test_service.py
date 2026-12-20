@@ -229,15 +229,13 @@ def test_unmapped_dynamic_config_preset_can_be_saved_applied_and_removed(service
     version = "26.1218.91558"
     section = "dynamic_configs"
     rule_id = "145031277"
-    feature = f"version:{version}:{section}:{rule_id}"
+    feature = f"rule:{section}:{rule_id}"
     version_file = Path(__file__).resolve().parent.parent / "rules" / "versions" / f"{version}.json"
     source_rules = json.loads(version_file.read_text(encoding="utf-8"))["rules"]
     loaded_rules = load_version_features(version_file.parent)[version]
     assert len(loaded_rules) == len(source_rules)
     for source_rule, loaded_rule in zip(source_rules, loaded_rules):
-        expected_feature = source_rule["feature"] or (
-            f"version:{version}:{source_rule['section']}:{source_rule['id']}"
-        )
+        expected_feature = source_rule["feature"] or f"rule:{source_rule['section']}:{source_rule['id']}"
         assert loaded_rule["feature"] == expected_feature
 
     source_value = {"enabled": False, "ratio": 0.25}
@@ -255,7 +253,6 @@ def test_unmapped_dynamic_config_preset_can_be_saved_applied_and_removed(service
     assert option == {
         "feature": feature,
         "name": "Codex 记忆与功能覆盖",
-        "version": version,
         "section": section,
         "id": rule_id,
     }
@@ -288,6 +285,28 @@ def test_unmapped_dynamic_config_preset_can_be_saved_applied_and_removed(service
         group["feature"] == feature
         for group in client.get("/api/presets/options", params={"q": rule_id}).json()
     )
+    legacy_feature = f"version:{version}:{section}:{rule_id}"
+    client.put("/api/presets", json={"feature": legacy_feature, "value": preset_value}).raise_for_status()
+    assert app.state.store.get("presets")[feature] == preset_value
+    client.request("DELETE", "/api/presets", params={"feature": legacy_feature}).raise_for_status()
+    assert feature not in app.state.store.get("presets", {})
+
+
+def test_legacy_unmapped_presets_migrate_to_version_independent_keys(tmp_path):
+    version = "26.1218.91558"
+    section = "dynamic_configs"
+    rule_id = "145031277"
+    legacy_feature = f"version:{version}:{section}:{rule_id}"
+    feature = f"rule:{section}:{rule_id}"
+    store = Store(tmp_path)
+    store.set("presets", {legacy_feature: {"enabled": True}})
+    store.db.close()
+
+    app = create_app(tmp_path, fetch_missing_version=False)
+
+    assert app.state.store.get("presets") == {feature: {"enabled": True}}
+    assert app.state.store.get("presetRevision") == 1
+    app.state.store.db.close()
 
 
 def test_concurrent_missing_version_fetches_apply_unmapped_dynamic_preset(service, monkeypatch):
@@ -295,7 +314,7 @@ def test_concurrent_missing_version_fetches_apply_unmapped_dynamic_preset(servic
     version = "26.1218.91558"
     section = "dynamic_configs"
     rule_id = "145031277"
-    feature = f"version:{version}:{section}:{rule_id}"
+    feature = f"rule:{section}:{rule_id}"
     preset_value = {"enabled": True, "ratio": 0.75}
     client.put("/api/presets", json={"feature": feature, "value": preset_value}).raise_for_status()
 

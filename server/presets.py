@@ -28,7 +28,7 @@ def load_version_features(directory):
                 raise ValueError("版本配置规则需要有效的 section、id 和 feature")
             if not isinstance(rule.get("name"), str):
                 raise ValueError("版本配置规则的 name 必须为字符串")
-            feature = rule["feature"] or f"version:{key}:{rule['section']}:{rule['id']}"
+            feature = rule["feature"] or f"rule:{rule['section']}:{rule['id']}"
             if feature in features:
                 raise ValueError("版本配置规则的 feature 不能重复")
             features.add(feature)
@@ -40,10 +40,20 @@ def load_version_features(directory):
                 if rule["section"] != "feature_gates" and not isinstance(rule["default"], dict):
                     raise ValueError("配置项的默认内容必须为对象")
                 json.dumps(rule["default"], allow_nan=False)
-            selected.append({"section": rule["section"], "id": rule["id"], "feature": feature,
-                             "name": rule["name"]} | ({"default": rule["default"]} if "default" in rule else {}))
+            selected_rule = {"section": rule["section"], "id": rule["id"], "feature": feature,
+                             "name": rule["name"]}
+            if not rule["feature"]:
+                selected_rule["legacyFeature"] = f"version:{key}:{rule['section']}:{rule['id']}"
+            if "default" in rule:
+                selected_rule["default"] = rule["default"]
+            selected.append(selected_rule)
         versions[key] = selected
     return versions
+
+
+def preset_feature_aliases(version_features):
+    return {rule["legacyFeature"]: (rule["feature"], version)
+            for version, rules in version_features.items() for rule in rules if "legacyFeature" in rule}
 
 
 def preset_defaults(version_features):
@@ -136,12 +146,12 @@ def preset_options(version_features, overrides, query):
     default_features = {rule["feature"] for rules in version_features.values()
                         for rule in rules if "default" in rule}
     options = {}
-    for version, rules in version_features.items():
+    for rules in version_features.values():
         for rule in rules:
             feature = rule["feature"]
             if feature in default_features or feature in overrides or feature in options:
                 continue
-            options[feature] = {"feature": feature, "name": rule["name"], "version": version,
+            options[feature] = {"feature": feature, "name": rule["name"],
                                 "section": rule["section"], "id": rule["id"]}
     return [option for option in options.values()
             if query in " ".join(str(value) for value in option.values()).casefold()][:100]

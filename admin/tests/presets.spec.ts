@@ -28,7 +28,7 @@ test("预设规则支持新增、编辑与恢复默认", async ({ page, request 
   await page.keyboard.insertText('{"enabled":true,"ratio":0.75}');
   await create.getByRole("button", { name: "保存", exact: true }).click();
   await expect(create).not.toBeVisible();
-  const featureKey = "version:26.1218.91558:dynamic_configs:145031277";
+  const featureKey = "rule:dynamic_configs:145031277";
   await expect(
     page.locator(".el-table__body").getByText(featureKey)
   ).toBeVisible();

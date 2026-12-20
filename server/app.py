@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from .certificates import ensure_certificates, regenerate_certificates
 from .comparison import compare_config, select_config
 from .presets import (apply_version_preset, effective_presets, load_version_features,
-                      preset_options, preset_summary, rules_for_version)
+                      preset_feature_aliases, preset_options, preset_summary, rules_for_version)
 from .network_errors import format_network_failure, network_failure_details
 from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
@@ -41,6 +41,8 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     certificates = ensure_certificates(data_dir / "certificates")
     catalog = load_catalog(ROOT / "rules" / "catalog.json")
     version_features = load_version_features(ROOT / "rules" / "versions")
+    preset_aliases = preset_feature_aliases(version_features)
+    store.migrate_presets(preset_aliases)
     analysis = json.loads((ROOT / "rules" / "client-analysis.json").read_text(encoding="utf-8"))
     store.prune_synced_profiles()
     if store.get("config") is not None:
@@ -313,6 +315,7 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
         feature = value.get("feature")
         if not isinstance(feature, str) or not feature:
             raise ValueError("feature 不能为空")
+        feature = preset_aliases.get(feature, (feature, ""))[0]
         rules = [rule for rows in version_features.values() for rule in rows if rule["feature"] == feature]
         if not rules:
             raise ValueError("feature 不存在")
@@ -330,12 +333,21 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     async def remove_preset(feature: str = ""):
         if not feature:
             raise ValueError("feature 不能为空")
+        feature = preset_aliases.get(feature, (feature, ""))[0]
         store.remove_preset(feature)
         return {"removed": True}
 
     @app.get("/api/requests")
     async def requests(version: str = ""):
         return store.requests(version)
+
+    @app.delete("/api/requests/{request_id}")
+    async def delete_request_record(request_id: int):
+        if not store.delete_request(request_id):
+            raise HTTPException(404, "请求不存在")
+        if pending_review.get("requestId") == request_id:
+            pending_review.clear()
+        return {"removed": True}
 
     @app.get("/api/request-versions")
     async def request_versions():
@@ -479,9 +491,13 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
         try:
             response = await replay(record, network)
         except (httpx.HTTPError, OSError, ValueError) as error:
+            if store.request(request_id) is None:
+                raise HTTPException(404, "请求不存在") from error
             detail = network_failure_details(error, method="POST", url=record["url"], settings=network)
             store.replay_result(request_id, error=format_network_failure(detail))
             raise HTTPException(502, detail) from error
+        if store.request(request_id) is None:
+            raise HTTPException(404, "请求不存在")
         if mode == "add":
             profiles = store.get("versionConfigs", [])
             proposed["config"] = response

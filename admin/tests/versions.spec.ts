@@ -144,5 +144,33 @@ test("版本配置、分版本请求保留与重放新增和替换", async ({ pa
   await expect(page.locator('[aria-label="重放获取的配置"]')).toContainText(
     "0.8"
   );
+  await page.keyboard.press("Escape");
+  const requestId = (
+    await (await request.get("/api/requests?version=26.10", { headers })).json()
+  )[0].id;
+  await page
+    .locator(".el-table__body .el-table__row")
+    .first()
+    .getByRole("button", { name: "删除", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "删除客户端记录", exact: true })
+    .getByRole("button", { name: "删除", exact: true })
+    .click();
+  await expect
+    .poll(async () =>
+      (await request.get(`/api/requests/${requestId}`, { headers })).status()
+    )
+    .toBe(404);
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await request.get("/api/requests?version=26.10", { headers })
+          ).json()
+        ).length
+    )
+    .toBe(2);
   expect(failures).toEqual([]);
 });

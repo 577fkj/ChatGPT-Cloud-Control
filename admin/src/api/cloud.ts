@@ -61,7 +61,6 @@ export type PresetSummary = {
 export type PresetOption = {
   feature: string;
   name: string;
-  version: string;
   section: string;
   id: string;
 };

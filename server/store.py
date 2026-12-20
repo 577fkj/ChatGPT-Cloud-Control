@@ -96,6 +96,23 @@ class Store:
             self._write("presets", presets)
             self._write("presetRevision", self.get("presetRevision", 0) + 1)
 
+    def migrate_presets(self, aliases):
+        presets = self.get("presets", {})
+        migrated = {feature: value for feature, value in presets.items() if feature not in aliases}
+        legacy = {}
+        for feature, (canonical, version) in aliases.items():
+            if feature not in presets:
+                continue
+            current = legacy.get(canonical)
+            if current is None or version_order(version) > version_order(current[0]):
+                legacy[canonical] = (version, presets[feature])
+        for canonical, (_, value) in legacy.items():
+            migrated.setdefault(canonical, value)
+        if migrated != presets:
+            with self.db:
+                self._write("presets", migrated)
+                self._write("presetRevision", self.get("presetRevision", 0) + 1)
+
     def update_profile(self, profile_id, revision, **changes):
         with self.db:
             profiles = self.get("versionConfigs", [])
@@ -179,6 +196,11 @@ class Store:
         result["replayResponse"] = result.pop("replay_response")
         result["bodyBase64"] = base64.b64encode(result.pop("body")).decode()
         return result
+
+    def delete_request(self, request_id):
+        with self.db:
+            cursor = self.db.execute("DELETE FROM requests WHERE id=?", (request_id,))
+        return cursor.rowcount == 1
 
     def replay_result(self, request_id, response=None, error=None):
         with self.db:

@@ -65,7 +65,22 @@ def test_bundled_version_contains_full_inventory_and_unique_features():
     assert preset_defaults({VERSION: rules}) == DEFAULT_FEATURES
     assert all(isinstance(rule["feature"], str) and isinstance(rule["name"], str)
                for rule in rules)
-    assert any(rule["feature"].startswith(f"version:{VERSION}:") for rule in rules)
+    assert any(rule["feature"].startswith("rule:") for rule in rules)
+
+
+def test_unmapped_preset_is_shared_across_versions():
+    feature = "rule:dynamic_configs:145031277"
+    features = {
+        "26.10": [{"section": "dynamic_configs", "id": "145031277", "feature": feature, "name": ""}],
+        "26.20": [{"section": "dynamic_configs", "id": "145031277", "feature": feature, "name": ""}],
+    }
+    presets = {feature: {"enabled": True}}
+    for version in features:
+        config = {"feature_gates": {}, "dynamic_configs": {
+            "145031277": {"name": "145031277", "value": {"enabled": False}}
+        }, "layer_configs": {}}
+        result = apply_version_preset(config, version, None, features, presets)
+        assert result["dynamic_configs"]["145031277"]["value"] == {"enabled": True}
 
 
 @pytest.mark.parametrize("version", [VERSION, VERSION + ".0"])

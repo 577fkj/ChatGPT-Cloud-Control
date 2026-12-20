@@ -22,14 +22,9 @@ const feature = ref("");
 const booleanValue = ref(false);
 const jsonText = ref("{}");
 const jsonError = ref("");
-const groups = computed(() => [
-  ...(summary.value.shared.length
-    ? [{ title: "跨版本共用", features: summary.value.shared }]
-    : []),
-  ...summary.value.versions.map(version => ({
-    title: version.version + " 专属",
-    features: version.features
-  }))
+const features = computed(() => [
+  ...summary.value.shared,
+  ...summary.value.versions.flatMap(version => version.features)
 ]);
 const optionList = computed(() =>
   options.value.map(option => ({
@@ -146,67 +141,60 @@ onMounted(load);
       </div>
     </template>
     <div v-loading="loading">
-      <el-empty v-if="!groups.length" description="没有预设条目" />
-      <section v-for="group in groups" :key="group.title" class="preset-group">
-        <h3>{{ group.title }}</h3>
-        <el-table :data="group.features" row-key="feature">
-          <el-table-column type="expand">
-            <template #default="{ row }">
-              <el-table
-                :data="row.items"
-                :row-key="
-                  item => item.version + '/' + item.section + '/' + item.id
-                "
-                class="items"
-              >
-                <el-table-column prop="version" label="版本" min-width="150" />
-                <el-table-column prop="id" label="ID" min-width="180" />
-                <el-table-column
-                  prop="name"
-                  label="功能中文名"
-                  min-width="200"
-                />
-              </el-table>
-            </template>
-          </el-table-column>
-          <el-table-column label="功能" min-width="260">
-            <template #default="{ row }">
-              <div>{{ row.name || row.items[0].id }}</div>
-              <code class="feature-key">{{ row.feature }}</code>
-            </template>
-          </el-table-column>
-          <el-table-column label="配置内容" min-width="200">
-            <template #default="{ row }">
-              <el-tag
-                v-if="typeof row.value === 'boolean'"
-                :type="row.value ? 'success' : 'info'"
-                >{{ row.value ? "true" : "false" }}</el-tag
-              >
-              <code v-else class="value">{{ JSON.stringify(row.value) }}</code>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="175" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                link
-                type="primary"
-                :disabled="!!removing"
-                @click="open(row as PresetGroup)"
-                >编辑</el-button
-              >
-              <el-button
-                v-if="row.overridden"
-                link
-                :type="row.builtin ? 'primary' : 'danger'"
-                :loading="removing === row.feature"
-                :disabled="!!removing && removing !== row.feature"
-                @click="remove(row as PresetGroup)"
-                >{{ row.builtin ? "恢复默认" : "移除" }}</el-button
-              >
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
+      <el-empty v-if="!features.length" description="没有预设条目" />
+      <el-table v-else :data="features" row-key="feature">
+        <el-table-column type="expand">
+          <template #default="{ row }">
+            <el-table
+              :data="row.items"
+              :row-key="
+                item => item.version + '/' + item.section + '/' + item.id
+              "
+              class="items"
+            >
+              <el-table-column prop="version" label="版本" min-width="150" />
+              <el-table-column prop="id" label="ID" min-width="180" />
+              <el-table-column prop="name" label="功能中文名" min-width="200" />
+            </el-table>
+          </template>
+        </el-table-column>
+        <el-table-column label="功能" min-width="260">
+          <template #default="{ row }">
+            <div>{{ row.name || row.items[0].id }}</div>
+            <code class="feature-key">{{ row.feature }}</code>
+          </template>
+        </el-table-column>
+        <el-table-column label="配置内容" min-width="200">
+          <template #default="{ row }">
+            <el-tag
+              v-if="typeof row.value === 'boolean'"
+              :type="row.value ? 'success' : 'info'"
+              >{{ row.value ? "true" : "false" }}</el-tag
+            >
+            <code v-else class="value">{{ JSON.stringify(row.value) }}</code>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="175" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :disabled="!!removing"
+              @click="open(row as PresetGroup)"
+              >编辑</el-button
+            >
+            <el-button
+              v-if="row.overridden"
+              link
+              :type="row.builtin ? 'primary' : 'danger'"
+              :loading="removing === row.feature"
+              :disabled="!!removing && removing !== row.feature"
+              @click="remove(row as PresetGroup)"
+              >{{ row.builtin ? "恢复默认" : "移除" }}</el-button
+            >
+          </template>
+        </el-table-column>
+      </el-table>
     </div>
   </el-card>
   <el-dialog
@@ -285,16 +273,6 @@ onMounted(load);
 
 .actions .el-button + .el-button {
   margin-left: 0;
-}
-
-.preset-group + .preset-group {
-  margin-top: 28px;
-}
-
-.preset-group h3 {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .feature-key {
