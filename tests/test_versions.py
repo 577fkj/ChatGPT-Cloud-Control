@@ -6,7 +6,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from server.app import create_app
-from server.defaults import generate_config
 from server.store import Store
 from server.versions import client_version, parse_version, select_profile, version_key
 from test_review import accept
@@ -20,37 +19,13 @@ def add_profile(client, **value):
     return response.json()
 
 
-def test_default_generation_preserves_client_values_and_applies_negative_policy():
-    catalog = {"rules": [
-        {"section": "feature_gates", "id": "1", "name": "enable-feature"},
-        {"section": "feature_gates", "id": "2", "name": "disableFeature"},
-        {"section": "dynamic_configs", "id": "3", "parameters": [{"path": ["fallback"], "clientDefault": False}]},
-        {"section": "layer_configs", "id": "3902942138"},
-    ]}
-    config = generate_config(catalog, {"dynamic_configs": {"3": {
-        "enabled": False, "hide_button": True, "ratio": 0.5, "model": "original", "choices": ["a"],
-        "nested": {"disabled": True}, "min_app_server_version": "99.0"}}})
-    assert config["feature_gates"]["1"]["value"] is False
-    assert config["feature_gates"]["2"]["value"] is False
-    assert config["feature_gates"]["enable-feature"]["value"] is False
-    assert config["dynamic_configs"]["3"]["value"] == {
-        "enabled": False, "hide_button": False, "ratio": 0.5, "model": "original", "choices": ["a"],
-        "nested": {"disabled": False}, "min_app_server_version": "0.0.0", "fallback": False}
-    memory = config["layer_configs"]["3902942138"]
-    assert memory["value"]["memories"] is True
-    assert "memories" in memory["explicit_parameters"]
-    assert memory["is_experiment_active"] is True
-
-
-def test_first_start_does_not_read_working_har_and_restart_keeps_edits(tmp_path, monkeypatch):
+def test_first_start_does_not_generate_default_config_and_restart_keeps_edits(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "capture.har").write_text("invalid HAR", encoding="utf-8")
     app = create_app(tmp_path / "data")
+    assert app.state.store.get("config") is None
+    assert app.state.store.get("versionConfigs", []) == []
     with TestClient(app) as client:
-        response = client.post("/v1/initialize", json=REQUEST)
-        response.raise_for_status()
-        assert len(response.json()["feature_gates"]) > 1000
-        assert response.json()["layer_configs"]["3902942138"]["value"]["memories"] is True
         app.state.store.set("config", CONFIG)
     second = create_app(tmp_path / "data")
     assert second.state.store.get("config") == CONFIG
@@ -191,7 +166,7 @@ def test_replay_add_preserves_global_and_pending_review_and_validates_duplicates
     added.raise_for_status()
     assert added.json()["review"] is None
     assert client.get(f"/api/version-configs/{added.json()['created']['id']}").json()["config"] == cloud
-    assert client.get("/api/replay-review").json()["id"] == pending["id"]
+    assert accept(client, pending).status_code == 200
     assert app.state.store.get("config") == CONFIG
     assert client.post(endpoint, json={"mode": "add", "version": "26.10.0"}).status_code == 400
     assert client.post(endpoint, json={"mode": "add", "version": "26.10", "enabled": False}).status_code == 200
@@ -209,7 +184,7 @@ def test_profile_review_revision_and_deletion(service, monkeypatch):
     updated = client.put(f"/api/version-configs/{profile['id']}", json={**profile, "name": "Changed"}).json()
     assert accept(client, review, "cloud").status_code == 409
     client.request("DELETE", f"/api/version-configs/{profile['id']}", json={"revision": updated["revision"]}).raise_for_status()
-    assert client.get("/api/replay-review").json() is None
+    assert accept(client, review, "cloud").status_code == 409
 
 
 def test_compaction_retains_descriptions_and_is_idempotent():

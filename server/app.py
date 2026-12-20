@@ -14,13 +14,14 @@ from fastapi.responses import JSONResponse, Response
 
 from .certificates import ensure_certificates, regenerate_certificates
 from .comparison import compare_config, select_config
-from .defaults import load_defaults
+from .presets import (apply_version_preset, effective_presets, load_version_features,
+                      preset_summary, rules_for_version)
 from .network_errors import format_network_failure, network_failure_details
 from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
 from .rules import load_catalog, rule_rows
 from .store import Store
-from .upstream import github_catalog, github_version_configs, replay, validate_network
+from .upstream import github_catalog, replay, validate_network
 from .versions import (
     client_version,
     parse_version,
@@ -31,48 +32,32 @@ from .versions import (
     version_key,
 )
 from .version_backups import export_profiles, import_profiles
-from .version_rules import read_version_profiles, write_version_profiles
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def create_app(data_dir: Path = ROOT / "data"):
+def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     store = Store(data_dir)
     certificates = ensure_certificates(data_dir / "certificates")
     catalog = load_catalog(ROOT / "rules" / "catalog.json")
+    version_features = load_version_features(ROOT / "rules" / "versions")
     analysis = json.loads((ROOT / "rules" / "client-analysis.json").read_text(encoding="utf-8"))
-    if store.get("config") is None:
-        store.set("config", load_defaults(catalog, analysis))
-    store.migrate_version_rules(analysis["clientVersion"])
-    version_profiles = read_version_profiles(ROOT / "rules" / "versions", "rules")
-    version_profiles.extend(read_version_profiles(data_dir / "version-rules", "github"))
-    store.sync_version_configs(version_profiles)
-    sessions, attempts = {}, {}
+    store.prune_synced_profiles()
+    if store.get("config") is not None:
+        store.migrate_version_rules(analysis["clientVersion"])
+    sessions, attempts, pending_review = {}, {}, {}
+    preset_cache = {}
 
     async def check_rules(apply=False):
         settings = store.get("network")
-        remote, remote_profiles = await asyncio.gather(github_catalog(settings), github_version_configs(settings))
+        remote = await github_catalog(settings)
         current = store.get("catalog", catalog)
-        profiles = store.get("versionConfigs", [])
-        available_profiles = []
-        for remote_profile in remote_profiles:
-            local_profile = next((profile for profile in profiles if profile.get("version") and
-                                  version_key(profile["version"]) == version_key(remote_profile["version"]) and
-                                  not profile.get("minVersion") and not profile.get("maxVersion")), None)
-            if local_profile is None or (local_profile.get("source") in ("rules", "github") and any(
-                    local_profile.get(key) != remote_profile.get(key)
-                    for key in ("name", "enabled", "config"))):
-                available_profiles.append(remote_profile["version"])
         status = {"checkedAt": time.time(), "currentVersion": current["version"],
                   "remoteVersion": remote["version"],
-                  "available": remote["version"] != current["version"] or bool(available_profiles),
-                  "availableVersionConfigs": available_profiles, "syncedVersionConfigs": 0, "error": None}
+                  "available": remote["version"] != current["version"], "error": None}
         if apply:
-            write_version_profiles(data_dir / "version-rules", remote_profiles)
             store.set("catalog", remote)
-            result = store.sync_version_configs(remote_profiles)
-            status.update(currentVersion=remote["version"], available=False,
-                          availableVersionConfigs=[], syncedVersionConfigs=result["added"] + result["updated"])
+            status.update(currentVersion=remote["version"], available=False)
         store.set("ruleUpdate", status)
         return status
 
@@ -102,17 +87,35 @@ def create_app(data_dir: Path = ROOT / "data"):
     app.state.store = store
     app.state.certificates = certificates
     app.state.tls_context = None
+    app.state.fetch_missing_version = fetch_missing_version
     certificate_lock = asyncio.Lock()
 
+    def effective_config(profile):
+        if profile is None:
+            return store.get("config") or {}
+        if not profile.get("preset", profile.get("source") == "upstream"):
+            return profile["config"]
+        catalog_state = store.get("catalog", catalog)
+        key = (profile["id"], profile["revision"], catalog_state["version"], store.get("presetRevision", 0))
+        cached = preset_cache.get(key)
+        if cached is None:
+            presets = effective_presets(version_features, store.get("presets", {}))
+            cached = apply_version_preset(profile["config"], profile.get("version"), catalog_state,
+                                          version_features, presets)
+            for stale in [item for item in preset_cache if item[0] == profile["id"] and item != key]:
+                preset_cache.pop(stale, None)
+            preset_cache[key] = cached
+        return cached
+
     def replay_review():
-        pending = store.get("pendingReplay")
-        if pending is None:
+        if not pending_review:
             return None
+        pending = pending_review
         profile_id = pending.get("profileId", "default")
         profile = next((row for row in store.get("versionConfigs", []) if row["id"] == profile_id), None)
         if profile_id != "default" and profile is None:
             raise HTTPException(409, "对应的版本配置已删除")
-        config = profile["config"] if profile else store.get("config", {})
+        config = effective_config(profile)
         return {"id": pending["id"], "requestId": pending["requestId"], "fetchedAt": pending["fetchedAt"],
                 "revision": profile["revision"] if profile else store.get("configRevision", 0), "localTime": config.get("time"),
                 "profileId": profile_id, "profileName": profile["name"] if profile else "默认配置",
@@ -204,7 +207,7 @@ def create_app(data_dir: Path = ROOT / "data"):
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "configured": store.get("config") is not None}
+        return {"status": "ok", "configured": store.get("config") is not None or bool(store.get("versionConfigs"))}
 
     @app.get("/ca.crt")
     async def download_ca():
@@ -235,14 +238,14 @@ def create_app(data_dir: Path = ROOT / "data"):
         profile = select_profile(profiles, version)
         match = profile_match(profile, version)
         url = "https://ab.chatgpt.com/v1/initialize" + (f"?{request.url.query}" if request.url.query else "")
-        config = profile["config"] if profile else store.get("config")
+        config = effective_config(profile) if profile is not None else store.get("config")
         upstream_error = None
         fetched_from_upstream = False
         disabled_exact_profile = version is not None and any(
             not item["enabled"] and item.get("version") and version_key(item["version"]) == version_key(version)
             for item in profiles
         )
-        if (store.get("network").get("fetchMissingVersionFromUpstream", True) and
+        if (app.state.fetch_missing_version and
                 match in ("default", "nearest") and not disabled_exact_profile):
             record = {"url": url, "headers": dict(request.headers), "bodyBase64": base64.b64encode(raw).decode("ascii"),
                       "decoded": decoded, "encoding": encoding}
@@ -252,13 +255,16 @@ def create_app(data_dir: Path = ROOT / "data"):
                 if decoded.get("hash", "djb2") != upstream_config.get("hash_used", "djb2"):
                     raise ValueError("上游配置名称格式与客户端请求不匹配")
                 if version is not None:
-                    store.sync_version_configs([{
-                        "name": f"版本 {version}", "enabled": True, "version": version_key(version),
-                        "minVersion": "", "maxVersion": "", "revision": 1,
-                        "config": upstream_config, "overrides": [], "source": "upstream"
+                    store.set("versionConfigs", store.get("versionConfigs", []) + [{
+                        "id": secrets.token_urlsafe(10), "name": f"版本 {version}", "enabled": True,
+                        "version": version_key(version), "minVersion": "", "maxVersion": "", "revision": 1,
+                        "config": upstream_config, "overrides": [], "source": "upstream", "preset": True
                     }])
                     profile = select_profile(store.get("versionConfigs", []), version)
-                config = profile["config"] if profile else upstream_config
+                config = (effective_config(profile) if profile else
+                          apply_version_preset(upstream_config, version, store.get("catalog", catalog),
+                                               version_features, effective_presets(version_features,
+                                                                                   store.get("presets", {}))))
                 match = profile_match(profile, version) if profile else "upstream"
                 fetched_from_upstream = True
             except (httpx.HTTPError, OSError, ValueError) as error:
@@ -282,13 +288,43 @@ def create_app(data_dir: Path = ROOT / "data"):
 
     @app.get("/api/status")
     async def status():
-        config = store.get("config", {})
-        pending = store.get("pendingReplay")
+        versions = [row["version"] for row in store.request_versions() if row["version"] != "unknown"]
+        profile = select_profile(store.get("versionConfigs", []), versions[0]) if versions else None
+        config = effective_config(profile)
         return {"counts": {section: len(config.get(section, {})) for section in SECTIONS},
                 "requests": len(store.requests()), "overrides": len(store.overrides()), "configTime": config.get("time"),
                 "certificate": {k: certificates[k] for k in ("expires", "caExpires")},
-                "catalogVersion": store.get("catalog", catalog)["version"], "update": store.get("ruleUpdate", {}),
-                "pendingReplay": {key: pending[key] for key in ("id", "requestId", "fetchedAt")} if pending else None}
+                "catalogVersion": store.get("catalog", catalog)["version"], "update": store.get("ruleUpdate", {})}
+
+    @app.get("/api/presets")
+    async def presets():
+        return preset_summary(version_features, store.get("presets", {}))
+
+    @app.put("/api/presets")
+    async def save_preset(request: Request):
+        value = await payload(request)
+        feature = value.get("feature")
+        if not isinstance(feature, str) or not feature:
+            raise ValueError("feature 不能为空")
+        rules = [rule for rows in version_features.values() for rule in rows if rule["feature"] == feature]
+        if not rules:
+            raise ValueError("feature 不存在")
+        preset_value = value.get("value")
+        for rule in rules:
+            if rule["section"] == "feature_gates" and type(preset_value) is not bool:
+                raise ValueError("功能开关的预设内容必须为布尔值")
+            if rule["section"] != "feature_gates" and not isinstance(preset_value, dict):
+                raise ValueError("配置项的预设内容必须为对象")
+        json.dumps(preset_value, allow_nan=False)
+        store.set_preset(feature, preset_value)
+        return {"saved": True}
+
+    @app.delete("/api/presets")
+    async def remove_preset(feature: str = ""):
+        if not feature:
+            raise ValueError("feature 不能为空")
+        store.remove_preset(feature)
+        return {"removed": True}
 
     @app.get("/api/requests")
     async def requests(version: str = ""):
@@ -342,7 +378,11 @@ def create_app(data_dir: Path = ROOT / "data"):
     async def add_version_config(request: Request):
         value = await payload(request, 32 * 1024 * 1024)
         profiles = store.get("versionConfigs", [])
-        value.setdefault("config", apply_overrides(store.get("config"), store.overrides()))
+        if "config" not in value:
+            config = store.get("config")
+            if config is None:
+                raise ValueError("请先获取一个版本配置")
+            value["config"] = apply_overrides(config, store.overrides())
         profile = {**validate_profile(value, profiles), "id": secrets.token_urlsafe(10), "revision": 1}
         store.set("versionConfigs", profiles + [profile])
         return profile
@@ -370,6 +410,17 @@ def create_app(data_dir: Path = ROOT / "data"):
     async def version_config(profile_id: str):
         return get_version_config(profile_id)
 
+    @app.put("/api/version-configs/{profile_id}/preset")
+    async def set_version_preset(profile_id: str, request: Request):
+        current = get_version_config(profile_id)
+        value = await payload(request)
+        if type(value.get("enabled")) is not bool:
+            raise ValueError("预设覆盖必须为布尔值")
+        if type(value.get("revision")) is not int or value["revision"] != current["revision"]:
+            raise HTTPException(409, "版本配置已变化，请重新载入")
+        profile_error(store.update_profile(profile_id, value["revision"], preset=value["enabled"]))
+        return {"preset": value["enabled"], "revision": current["revision"] + 1}
+
     @app.put("/api/version-configs/{profile_id}")
     async def edit_version_config(profile_id: str, request: Request):
         current = get_version_config(profile_id)
@@ -377,8 +428,13 @@ def create_app(data_dir: Path = ROOT / "data"):
         if type(value.get("revision")) is not int or value["revision"] != current["revision"]:
             raise HTTPException(409, "版本配置已变化，请重新载入")
         profiles = store.get("versionConfigs", [])
-        profile = {**validate_profile(value, profiles, profile_id), "id": profile_id, "revision": current["revision"] + 1,
+        validated = validate_profile(value, profiles, profile_id)
+        profile = {**validated, "id": profile_id, "revision": current["revision"] + 1,
                    "overrides": current.get("overrides", [])}
+        if "preset" not in value:
+            profile["preset"] = current.get("preset", current.get("source") == "upstream")
+        if current.get("source") and validated["config"] == current["config"]:
+            profile["source"] = current["source"]
         store.set("versionConfigs", [profile if row["id"] == profile_id else row for row in profiles])
         return profile
 
@@ -389,8 +445,10 @@ def create_app(data_dir: Path = ROOT / "data"):
         if type(value.get("revision")) is not int or value["revision"] != current["revision"]:
             raise HTTPException(409, "版本配置已变化，请重新载入")
         store.set("versionConfigs", [row for row in store.get("versionConfigs", []) if row["id"] != profile_id])
-        if (store.get("pendingReplay") or {}).get("profileId") == profile_id:
-            store.set("pendingReplay", None)
+        for key in [item for item in preset_cache if item[0] == profile_id]:
+            preset_cache.pop(key, None)
+        if pending_review.get("profileId") == profile_id:
+            pending_review.clear()
         return {"removed": True}
 
     @app.post("/api/requests/{request_id}/replay")
@@ -422,32 +480,39 @@ def create_app(data_dir: Path = ROOT / "data"):
             proposed["config"] = response
             profile = {**validate_profile(proposed, profiles), "id": secrets.token_urlsafe(10), "revision": 1}
             store.set("versionConfigs", profiles + [profile])
-            store.replay_result(request_id, response=response, stage=False)
+            store.replay_result(request_id, response=response)
             return {"created": profile_summary(profile), "review": None}
         profile = select_profile(store.get("versionConfigs", []), version)
-        store.replay_result(request_id, response=response, profile_id=profile["id"] if profile else "default", client_version=version)
+        store.replay_result(request_id, response=response)
+        pending_review.clear()
+        pending_review.update({"id": secrets.token_urlsafe(18), "requestId": request_id, "fetchedAt": time.time(),
+                               "config": response, "profileId": profile["id"] if profile else "default",
+                               "clientVersion": version})
         return {"counts": {section: len(response[section]) for section in SECTIONS}, "time": response.get("time"),
                 "review": replay_review()}
 
-    @app.get("/api/replay-review")
-    async def get_replay_review():
-        return replay_review()
+    @app.delete("/api/replay-review")
+    async def discard_replay_review(reviewId: str = ""):
+        if not reviewId or pending_review.get("id") == reviewId:
+            pending_review.clear()
+        return {"discarded": True}
 
     @app.post("/api/replay-review")
     async def apply_replay_review(request: Request):
         value = await payload(request)
-        pending = store.get("pendingReplay")
-        if pending is None or value.get("reviewId") != pending["id"]:
-            raise HTTPException(409, "待确认的云端配置已变化，请重新查看差异")
+        pending = pending_review
+        if not pending or value.get("reviewId") != pending["id"]:
+            raise HTTPException(409, "云端配置已变化，请重新获取差异")
         review = replay_review()
         if type(value.get("revision")) is not int or value["revision"] != review["revision"]:
             raise HTTPException(409, "本地配置已变化，请重新查看差异")
         profile = next((row for row in store.get("versionConfigs", []) if row["id"] == pending.get("profileId")), None)
-        current = profile["config"] if profile else store.get("config", {})
+        current = effective_config(profile)
         config, cloud_rules, clear_overrides = select_config(current, pending["config"], review, value)
-        error = store.apply_replay_review(pending["id"], value["revision"], config, cloud_rules, clear_overrides)
+        error = store.apply_replay_review(pending, value["revision"], config, cloud_rules, clear_overrides)
         if error:
             raise HTTPException(409, "配置已变化，请重新查看差异")
+        pending_review.clear()
         return {"applied": True, "counts": {section: len((config or current).get(section, {})) for section in SECTIONS}}
 
     @app.get("/api/config")
@@ -459,7 +524,7 @@ def create_app(data_dir: Path = ROOT / "data"):
         if profile_id == "default":
             return store.get("config", {}), store.overrides(), store.get("configRevision", 0)
         profile = get_version_config(profile_id)
-        return profile["config"], profile.get("overrides", []), profile["revision"]
+        return effective_config(profile), profile.get("overrides", []), profile["revision"]
 
     def profile_error(error):
         if error:
@@ -480,8 +545,12 @@ def create_app(data_dir: Path = ROOT / "data"):
     async def save_configuration_json(request: Request):
         value = await payload(request, 32 * 1024 * 1024)
         profile_id = value.get("profileId")
-        get_version_config(profile_id)
+        profile = get_version_config(profile_id)
         config = validate_config(value.get("document"))
+        if type(value.get("revision")) is not int or value["revision"] != profile["revision"]:
+            raise HTTPException(409, "版本配置已变化，请重新载入")
+        if config == apply_overrides(effective_config(profile), profile.get("overrides", [])):
+            return configuration_json(profile_id)
         profile_error(store.update_profile(profile_id, value.get("revision"), config=config, overrides=[]))
         return configuration_json(profile_id)
 
@@ -506,11 +575,21 @@ def create_app(data_dir: Path = ROOT / "data"):
             raise ValueError("分页或规则类型无效")
         config, overrides, revision = configuration(profileId)
         rows = rule_rows(config, overrides, store.get("catalog", catalog))
+        features = {}
+        if profileId != "default":
+            profile = get_version_config(profileId)
+            features = {(rule["section"], rule["id"]): rule
+                        for rule in rules_for_version(version_features, profile.get("version"))}
+        for row in rows:
+            info = features.get((row["section"], row["id"]), {})
+            row["feature"] = info.get("feature", "")
+            row["featureName"] = info.get("name", "")
         rows = [r for r in rows if (not section or r["section"] == section) and (not overridden or r["overridden"])
                 and (not parsed or r["confidence"] != "unresolved")]
         if q:
             term = q.casefold()
             rows = [r for r in rows if term in " ".join([r["id"], r["name"], r["title"], r["description"],
+                        r["feature"], r["featureName"],
                         *r["candidateNames"], *(p["label"] for p in r["parameters"])]).casefold()]
         return {"total": len(rows), "items": rows[(page - 1) * limit:page * limit], "revision": revision}
 

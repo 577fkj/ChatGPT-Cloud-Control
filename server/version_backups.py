@@ -12,6 +12,7 @@ def export_profiles(profiles):
     for profile in sorted(profiles, key=lambda row: parse_version(
             row["version"] or row["minVersion"] or row["maxVersion"]), reverse=True):
         item = {key: copy.deepcopy(profile.get(key, [] if key == "overrides" else None)) for key in fields}
+        item["preset"] = profile.get("preset", profile.get("source") == "upstream")
         for override in item["overrides"]:
             try:
                 validate_override(item["config"], override)

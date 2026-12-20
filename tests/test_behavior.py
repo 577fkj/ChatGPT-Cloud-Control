@@ -1,7 +1,7 @@
 import pytest
 
 from server.behavior import apply_behavior_policy, behavior_value
-from server.defaults import generate_config
+from server.presets import apply_version_preset
 from server.protocol import apply_overrides
 
 
@@ -79,16 +79,19 @@ def test_behavior_value_preserves_unrelated_values(name, value):
     assert behavior_value(name, value) == value
 
 
-@pytest.mark.parametrize("unreviewed_value", [True, False])
-def test_policy_changes_reviewed_gate_and_preserves_unreviewed_gates(unreviewed_value):
+@pytest.mark.parametrize("optional_value", [True, False])
+def test_preset_changes_mapped_gate_and_disables_optional_behavior(optional_value):
     config = config_with_rule("feature_gates", True, UPDATE_REQUIRED_GATE)
-    config["feature_gates"]["101"] = {"name": "ads_enabled", "value": unreviewed_value}
-    config["feature_gates"]["analytics_gate"] = {"name": "analytics_gate", "value": unreviewed_value}
-    result = apply_behavior_policy(config)
+    config["feature_gates"]["101"] = {"name": "ads_enabled", "value": optional_value}
+    config["feature_gates"]["analytics_gate"] = {"name": "analytics_gate", "value": optional_value}
+    features = {"26.1218.91558": [
+        {"section": "feature_gates", "id": UPDATE_REQUIRED_GATE, "feature": "update_required"},
+    ]}
+    result = apply_version_preset(config, "26.1218.91558", None, features, {"update_required": False})
     assert result["feature_gates"] == {
         UPDATE_REQUIRED_GATE: {"name": UPDATE_REQUIRED_GATE, "value": False},
-        "101": {"name": "ads_enabled", "value": unreviewed_value},
-        "analytics_gate": {"name": "analytics_gate", "value": unreviewed_value},
+        "101": {"name": "ads_enabled", "value": False},
+        "analytics_gate": {"name": "analytics_gate", "value": False},
     }
 
 
@@ -122,38 +125,6 @@ def test_policy_preserves_unrelated_configuration_values(section):
     }
     result = apply_behavior_policy(config_with_rule(section, value))
     assert result[section]["202"]["value"] == value
-
-
-@pytest.mark.parametrize("section", ["dynamic_configs", "layer_configs"])
-def test_generated_configuration_uses_behavior_defaults(section):
-    catalog = {"rules": [{"section": section, "id": "202"}]}
-    values = {section: {"202": {
-        "ads_enabled": True,
-        "telemetry_enabled": True,
-        "suppress_ads": False,
-        "suppress_upsell": False,
-        "suppress_left_nav_login_upsell": False,
-        "remove_early_access_upsell": False,
-        "skip_image_gen_inline_upsell_component": False,
-        "allowed_frontend_entry_point_locations_for_upsell_suppression": ["desktop"],
-        "beacon_ids": ["sidebar"],
-        "eligible_upsell_context_ids": ["chat"],
-        "contextual_copy_enabled_upsell_context_ids": ["chat"],
-    }}}
-    config = generate_config(catalog, values)
-    assert config[section]["202"]["value"] == {
-        "ads_enabled": False,
-        "telemetry_enabled": False,
-        "suppress_ads": True,
-        "suppress_upsell": True,
-        "suppress_left_nav_login_upsell": True,
-        "remove_early_access_upsell": True,
-        "skip_image_gen_inline_upsell_component": True,
-        "allowed_frontend_entry_point_locations_for_upsell_suppression": [],
-        "beacon_ids": [],
-        "eligible_upsell_context_ids": [],
-        "contextual_copy_enabled_upsell_context_ids": [],
-    }
 
 
 def test_ui_overrides_can_change_behavior_policy_defaults():

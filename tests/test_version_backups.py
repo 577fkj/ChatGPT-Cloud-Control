@@ -6,14 +6,15 @@ import pytest
 from test_service import CONFIG, service
 
 
-PROFILE_FIELDS = ("name", "enabled", "version", "minVersion", "maxVersion", "config")
-SUMMARY_FIELDS = ("id", "name", "enabled", "version", "minVersion", "maxVersion", "revision")
+PROFILE_FIELDS = ("name", "enabled", "version", "minVersion", "maxVersion", "preset", "config")
+SUMMARY_FIELDS = ("id", "name", "enabled", "version", "minVersion", "maxVersion", "preset", "revision")
 
 
 def profile_document(**changes):
     return {
         "name": "Version backup",
         "enabled": True,
+        "preset": False,
         "version": "26.10",
         "minVersion": "",
         "maxVersion": "",

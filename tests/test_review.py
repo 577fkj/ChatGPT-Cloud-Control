@@ -23,7 +23,7 @@ def accept(client, review, default="local", choices=None):
                                                 "defaultChoice": default, "choices": choices or []})
 
 
-def test_replay_stages_diff_and_survives_restart(service, monkeypatch, tmp_path):
+def test_replay_diff_is_temporary_and_not_persisted(service, monkeypatch, tmp_path):
     app, client, _ = service
     cloud = copy.deepcopy(CONFIG)
     cloud["feature_gates"]["101"]["value"] = True
@@ -38,13 +38,29 @@ def test_replay_stages_diff_and_survives_restart(service, monkeypatch, tmp_path)
     assert gate["cloudDocument"]["value"] is True
     assert gate["descriptions"]['["value"]']
     assert client.post("/v1/initialize", json=REQUEST).json()["feature_gates"]["101"]["value"] is False
-    assert client.get("/api/status").json()["pendingReplay"]["id"] == review["id"]
     second = create_app(tmp_path)
-    assert second.state.store.get("pendingReplay")["config"] == cloud
+    assert second.state.store.get("pendingReplay") is None
     second.state.store.db.close()
     accept(client, review).raise_for_status()
     assert app.state.store.get("config") == CONFIG
-    assert client.get("/api/replay-review").json() is None
+
+
+def test_leaving_review_discards_pending_diff(service, monkeypatch):
+    _, client, _ = service
+    cloud = copy.deepcopy(CONFIG)
+    cloud["feature_gates"]["101"]["value"] = True
+    review = stage(client, monkeypatch, cloud)
+    client.request("DELETE", "/api/replay-review").raise_for_status()
+    assert accept(client, review, "cloud").status_code == 409
+
+
+def test_discarding_outdated_review_keeps_current_diff(service, monkeypatch):
+    _, client, _ = service
+    cloud = copy.deepcopy(CONFIG)
+    cloud["feature_gates"]["101"]["value"] = True
+    review = stage(client, monkeypatch, cloud)
+    client.request("DELETE", "/api/replay-review?reviewId=outdated").raise_for_status()
+    accept(client, review, "cloud").raise_for_status()
 
 
 def test_mixed_choices_preserve_local_overrides_and_apply_cloud_values(service, monkeypatch):
@@ -83,7 +99,7 @@ def test_stale_and_invalid_reviews_are_rejected(service, monkeypatch):
     review = stage(client, monkeypatch, cloud)
     client.put("/api/overrides", json={"section": "dynamic_configs", "id": "202", "path": ["ratio"], "value": 0.75}).raise_for_status()
     assert accept(client, review, "cloud").status_code == 409
-    review = client.get("/api/replay-review").json()
+    review = stage(client, monkeypatch, cloud)
     assert accept(client, review, choices=[{"section": "feature_gates", "id": "unknown", "choice": "cloud"}]).status_code == 400
     choice = {"section": "feature_gates", "id": "101", "choice": "cloud"}
     assert accept(client, review, choices=[choice, choice]).status_code == 400
@@ -115,7 +131,7 @@ def test_time_only_update_can_be_applied_without_content_changes(service, monkey
     assert app.state.store.get("config")["time"] == cloud["time"]
 
 
-def test_failed_replay_keeps_pending_review(service, monkeypatch):
+def test_failed_replay_keeps_previous_review(service, monkeypatch):
     app, client, _ = service
     cloud = copy.deepcopy(CONFIG)
     cloud["feature_gates"]["101"]["value"] = True
@@ -124,7 +140,7 @@ def test_failed_replay_keeps_pending_review(service, monkeypatch):
         raise ValueError("temporary upstream failure")
     monkeypatch.setattr("server.app.replay", failed)
     assert client.post(f"/api/requests/{review['requestId']}/replay", json={}).status_code == 502
-    assert client.get("/api/replay-review").json()["id"] == review["id"]
+    assert accept(client, review).status_code == 200
     assert app.state.store.get("config") == CONFIG
 
 

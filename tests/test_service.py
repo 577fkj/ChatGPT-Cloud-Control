@@ -32,11 +32,10 @@ def har():
 
 @pytest.fixture
 def service(tmp_path):
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, fetch_missing_version=False)
+    app.state.store.set("config", CONFIG)
+    app.state.store.set("versionRulesMigrated", True)
     app.state.store.set("versionConfigs", [])
-    network = app.state.store.get("network")
-    network["fetchMissingVersionFromUpstream"] = False
-    app.state.store.set("network", network)
     with TestClient(app) as client:
         credentials = client.post("/login", json={"username": "admin", "password": app.state.store.get("admin_password")}).json()["data"]
         client.headers["authorization"] = "Bearer " + credentials["accessToken"]
@@ -56,15 +55,13 @@ def test_har_import_and_request_decoding(service):
 
 def test_missing_exact_version_fetches_and_saves_upstream_config(service, monkeypatch):
     app, client, _ = service
-    client.put("/api/settings", json={"fetchMissingVersionFromUpstream": True}).raise_for_status()
-    client.post("/api/version-configs", json={"name": "Earlier version", "version": "26.1212.5555",
-                                               "config": CONFIG}).raise_for_status()
+    app.state.fetch_missing_version = True
     upstream_config = copy.deepcopy(CONFIG)
     upstream_config["dynamic_configs"]["202"]["value"]["ratio"] = 0.875
     fetched = []
 
     async def fetch(record, settings):
-        fetched.append((record["decoded"], settings["fetchMissingVersionFromUpstream"]))
+        fetched.append(record["decoded"])
         return copy.deepcopy(upstream_config)
 
     monkeypatch.setattr("server.app.replay", fetch)
@@ -74,10 +71,11 @@ def test_missing_exact_version_fetches_and_saves_upstream_config(service, monkey
     assert response.json()["dynamic_configs"]["202"]["value"]["ratio"] == 0.875
     assert response.headers["X-AB-Config-Match"] == "exact"
     assert response.headers["X-AB-Config-Profile"] != "default"
-    assert fetched == [(request, True)]
+    assert fetched == [request]
 
     profile = next(row for row in app.state.store.get("versionConfigs") if row["version"] == "26.1213.1111")
     assert profile["source"] == "upstream"
+    assert profile["preset"] is True
     assert profile["config"] == upstream_config
     listing = client.get("/api/version-configs").json()
     assert any(row["version"] == "26.1213.1111" for row in listing["items"])
@@ -89,24 +87,201 @@ def test_missing_exact_version_fetches_and_saves_upstream_config(service, monkey
     assert len(fetched) == 1
 
 
-def test_missing_version_upstream_fetch_setting_migrates_existing_network_preferences(tmp_path):
+def test_missing_exact_version_fetches_over_nearest_config(service, monkeypatch):
+    app, client, _ = service
+    app.state.fetch_missing_version = True
+    config = copy.deepcopy(CONFIG)
+    config["feature_gates"]["101"]["value"] = True
+    client.post("/api/version-configs", json={
+        "name": "Earlier version", "version": "26.1212.5555", "config": config}).json()
+    upstream_config = copy.deepcopy(CONFIG)
+    upstream_config["dynamic_configs"]["202"]["value"]["ratio"] = 0.875
+    fetched = []
+
+    async def fetch(record, settings):
+        fetched.append(record["decoded"])
+        return copy.deepcopy(upstream_config)
+
+    monkeypatch.setattr("server.app.replay", fetch)
+    response = client.post("/v1/initialize", json={"user": {"appVersion": "26.1213.1111"}})
+    response.raise_for_status()
+    assert response.headers["X-AB-Config-Match"] == "exact"
+    assert response.json()["dynamic_configs"]["202"]["value"]["ratio"] == 0.875
+    assert len(fetched) == 1
+    profile = next(row for row in app.state.store.get("versionConfigs") if row["version"] == "26.1213.1111")
+    assert profile["preset"] is True
+
+
+def test_missing_exact_version_applies_chatgpt_preset(service, monkeypatch):
+    app, client, _ = service
+    app.state.fetch_missing_version = True
+    upstream_config = copy.deepcopy(CONFIG)
+    upstream_config["feature_gates"].update({
+        "2929582856": {"name": "2929582856", "value": True},
+        "665873859": {"name": "665873859", "value": True},
+        "2958834185": {"name": "2958834185", "value": False},
+        "3079718369": {"name": "3079718369", "value": False},
+        "4263582812": {"name": "4263582812", "value": True},
+        "2533914996": {"name": "2533914996", "value": True},
+        "218512289": {"name": "218512289", "value": False},
+    })
+    upstream_config["dynamic_configs"]["202"]["value"].update({
+        "telemetry_enabled": True, "debugger_preview_enabled": False, "experiment_enabled": False})
+
+    async def fetch(record, settings):
+        return copy.deepcopy(upstream_config)
+
+    monkeypatch.setattr("server.app.replay", fetch)
+    request = {"user": {"appVersion": "26.1218.91558"}}
+    response = client.post("/v1/initialize", json=request)
+    response.raise_for_status()
+    result = response.json()
+    for rule_id, value in {"2929582856": False, "665873859": False, "2958834185": True, "3079718369": True,
+                           "4263582812": False, "2533914996": False, "218512289": True}.items():
+        assert result["feature_gates"][rule_id]["value"] is value
+    assert result["dynamic_configs"]["202"]["value"]["telemetry_enabled"] is False
+    assert result["dynamic_configs"]["202"]["value"]["debugger_preview_enabled"] is True
+    assert result["dynamic_configs"]["202"]["value"]["experiment_enabled"] is True
+    profile = next(row for row in app.state.store.get("versionConfigs") if row["version"] == "26.1218.91558")
+    assert profile["source"] == "upstream"
+    assert profile["config"] == upstream_config
+    assert profile["config"]["feature_gates"]["665873859"]["value"] is True
+    assert profile["revision"] == 1
+    again = client.post("/v1/initialize", json=request)
+    again.raise_for_status()
+    assert again.json() == result
+
+
+def test_manual_version_config_takes_precedence_over_preset(service, monkeypatch):
+    app, client, _ = service
+    manual = copy.deepcopy(CONFIG)
+    manual["feature_gates"]["665873859"] = {"name": "665873859", "value": True}
+    client.post("/api/version-configs", json={
+        "name": "Manual", "version": "26.1218.91558", "config": manual}).raise_for_status()
+
+    async def unexpected_fetch(record, settings):
+        raise AssertionError("manual version config must take precedence")
+
+    monkeypatch.setattr("server.app.replay", unexpected_fetch)
+    response = client.post("/v1/initialize", json={"user": {"appVersion": "26.1218.91558"}})
+    response.raise_for_status()
+    assert response.headers["X-AB-Config-Match"] == "exact"
+    assert response.json()["feature_gates"]["665873859"]["value"] is True
+
+
+def test_version_preset_can_be_enabled_and_disabled(service):
+    app, client, _ = service
+    raw = copy.deepcopy(CONFIG)
+    raw["feature_gates"]["665873859"] = {"name": "665873859", "value": True}
+    profile = client.post("/api/version-configs", json={
+        "name": "Manual", "version": "26.1218.91558", "config": raw}).json()
+    request = {"user": {"appVersion": "26.1218.91558"}}
+    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is True
+
+    enabled = client.put(f"/api/version-configs/{profile['id']}/preset",
+                         json={"enabled": True, "revision": profile["revision"]})
+    enabled.raise_for_status()
+    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is False
+
+    disabled = client.put(f"/api/version-configs/{profile['id']}/preset",
+                          json={"enabled": False, "revision": enabled.json()["revision"]})
+    disabled.raise_for_status()
+    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is True
+    listing = client.get("/api/version-configs").json()
+    assert next(row for row in listing["items"] if row["id"] == profile["id"])["preset"] is False
+
+
+def test_preset_api_links_rule_feature_and_overrides_value(service):
+    app, client, _ = service
+    raw = copy.deepcopy(CONFIG)
+    raw["feature_gates"]["665873859"] = {"name": "665873859", "value": True}
+    profile = client.post("/api/version-configs", json={
+        "name": "Preset", "version": "26.1218.91558", "config": raw}).json()
+    enabled = client.put(f"/api/version-configs/{profile['id']}/preset",
+                         json={"enabled": True, "revision": profile["revision"]})
+    enabled.raise_for_status()
+    request = {"user": {"appVersion": "26.1218.91558"}}
+    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is False
+
+    rules = client.get("/api/rules", params={"profileId": profile["id"]}).json()["items"]
+    row = next(item for item in rules if item["id"] == "665873859")
+    assert row["feature"] == "ads"
+    assert row["featureName"] == "广告展示"
+    summary = client.get("/api/presets").json()
+    ads = next(group for version in summary["versions"] for group in version["features"] if group["feature"] == "ads")
+    assert ads["value"] is False and ads["overridden"] is False
+
+    client.put("/api/presets", json={"feature": "ads", "value": True}).raise_for_status()
+    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is True
+    summary = client.get("/api/presets").json()
+    ads = next(group for version in summary["versions"] for group in version["features"] if group["feature"] == "ads")
+    assert ads["value"] is True and ads["overridden"] is True
+
+    client.request("DELETE", "/api/presets?feature=ads").raise_for_status()
+    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is False
+
+
+def test_upstream_config_layers_preset_at_read_time(tmp_path):
+    app = create_app(tmp_path)
+    upstream = copy.deepcopy(CONFIG)
+    upstream["feature_gates"]["665873859"] = {"name": "665873859", "value": True}
+    manual = copy.deepcopy(upstream)
+    app.state.store.set("versionConfigs", [
+        {"id": "upstream", "name": "Upstream", "enabled": True, "version": "26.1218.91558",
+         "minVersion": "", "maxVersion": "", "revision": 1, "config": upstream, "overrides": [], "source": "upstream"},
+        {"id": "manual", "name": "Manual", "enabled": True, "version": "26.10",
+         "minVersion": "", "maxVersion": "", "revision": 1, "config": manual, "overrides": []},
+    ])
+    app.state.store.db.close()
+
+    restarted = create_app(tmp_path)
+    profiles = {row["id"]: row for row in restarted.state.store.get("versionConfigs")}
+    assert profiles["upstream"]["config"]["feature_gates"]["665873859"]["value"] is True
+    assert profiles["upstream"]["revision"] == 1
+    with TestClient(restarted) as client:
+        upstream_response = client.post("/v1/initialize", json={"user": {"appVersion": "26.1218.91558"}})
+        assert upstream_response.json()["feature_gates"]["665873859"]["value"] is False
+        manual_response = client.post("/v1/initialize", json={"user": {"appVersion": "26.10"}})
+        assert manual_response.json()["feature_gates"]["665873859"]["value"] is True
+
+
+def test_unchanged_whole_json_save_keeps_upstream_layer(service):
+    app, client, _ = service
+    raw = copy.deepcopy(CONFIG)
+    raw["feature_gates"]["665873859"] = {"name": "665873859", "value": True}
+    profile = client.post("/api/version-configs", json={
+        "name": "Upstream", "version": "26.1218.91558", "config": raw}).json()
+    profiles = app.state.store.get("versionConfigs")
+    stored = next(row for row in profiles if row["id"] == profile["id"])
+    stored["source"] = "upstream"
+    stored["preset"] = True
+    app.state.store.set("versionConfigs", profiles)
+
+    document = client.get("/api/config/json", params={"profileId": profile["id"]}).json()
+    assert document["document"]["feature_gates"]["665873859"]["value"] is False
+    client.put("/api/config/json", json={"profileId": profile["id"], "revision": document["revision"],
+                                         "document": document["document"]}).raise_for_status()
+    stored = next(row for row in app.state.store.get("versionConfigs") if row["id"] == profile["id"])
+    assert stored["source"] == "upstream"
+    assert stored["config"] == raw
+
+
+def test_obsolete_fetch_switch_is_removed_from_network_settings(tmp_path):
     store = Store(tmp_path)
     network = store.get("network")
-    network.pop("fetchMissingVersionFromUpstream")
+    network["fetchMissingVersionFromUpstream"] = False
+    network["versionPreset"] = "chatgpt"
     store.set("network", network)
     store.db.close()
 
     reopened = Store(tmp_path)
-    assert reopened.get("network")["fetchMissingVersionFromUpstream"] is True
+    assert "fetchMissingVersionFromUpstream" not in reopened.get("network")
+    assert "versionPreset" not in reopened.get("network")
     reopened.db.close()
 
 
-def test_missing_version_upstream_fetch_can_be_disabled(service, monkeypatch):
+def test_default_config_is_used_when_fetching_is_disabled(service, monkeypatch):
     _, client, _ = service
-    saved = client.put("/api/settings", json={"fetchMissingVersionFromUpstream": False})
-    saved.raise_for_status()
-    assert saved.json()["fetchMissingVersionFromUpstream"] is False
-
     async def unexpected_fetch(record, settings):
         raise AssertionError("upstream should not be requested")
 
@@ -168,7 +343,6 @@ def test_bad_types_and_paths_are_rejected(service):
     assert client.post("/v1/initialize", content=b"invalid", headers={"content-encoding": "gzip"}).status_code == 400
     assert client.post("/api/har", json=[]).status_code == 400
     assert client.put("/api/settings", json={"proxy": 42}).status_code == 400
-    assert client.put("/api/settings", json={"fetchMissingVersionFromUpstream": "yes"}).status_code == 400
 
 
 def test_auth_and_private_key_not_downloadable(service):

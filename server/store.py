@@ -27,6 +27,7 @@ class Store:
         """)
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(requests)")}
         with self.db:
+            self.db.execute("DELETE FROM settings WHERE key='pendingReplay'")
             if "client_version" not in columns:
                 self.db.execute("ALTER TABLE requests ADD COLUMN client_version TEXT NOT NULL DEFAULT 'unknown'")
                 for row in self.db.execute("SELECT id,decoded FROM requests").fetchall():
@@ -40,14 +41,14 @@ class Store:
             self.set("admin_password", secrets.token_urlsafe(18))
         if self.get("network") is None:
             self.set("network", {"proxy": "", "upstreamIp": "", "githubRepo": "577fkj/ChatGPT-Cloud-Control",
-                                 "githubBranch": "main", "githubPath": "rules/catalog.json", "githubToken": "",
-                                 "fetchMissingVersionFromUpstream": True})
+                                 "githubBranch": "main", "githubPath": "rules/catalog.json", "githubToken": ""})
         else:
             network = self.get("network")
             if "githubToken" not in network and not network.get("githubRepo"):
                 network["githubRepo"] = "577fkj/ChatGPT-Cloud-Control"
             network.setdefault("githubToken", "")
-            network.setdefault("fetchMissingVersionFromUpstream", True)
+            network.pop("versionPreset", None)
+            network.pop("fetchMissingVersionFromUpstream", None)
             self.set("network", network)
 
     def get(self, key, default=None):
@@ -68,13 +69,32 @@ class Store:
             duplicate = any(row.get("version") and version_key(row["version"]) == version_key(version) for row in profiles)
             profile = {"id": secrets.token_urlsafe(10), "name": "版本 " + version_key(version), "enabled": not duplicate,
                        "version": version_key(version), "minVersion": "", "maxVersion": "", "revision": 1,
-                       "config": self.get("config"), "overrides": self.overrides()}
+                       "config": self.get("config"), "overrides": self.overrides(), "preset": False}
             self._write("versionConfigs", profiles + [profile])
             self._write("currentProfileId", profile["id"])
-            pending = self.get("pendingReplay")
-            if pending and pending.get("profileId", "default") == "default":
-                self._write("pendingReplay", {**pending, "profileId": profile["id"]})
             self._write("versionRulesMigrated", True)
+
+    def prune_synced_profiles(self):
+        profiles = self.get("versionConfigs", [])
+        kept = [row for row in profiles if row.get("source") not in ("rules", "github")]
+        if len(kept) != len(profiles):
+            self.set("versionConfigs", kept)
+
+    def set_preset(self, feature, value):
+        presets = self.get("presets", {})
+        presets[feature] = value
+        with self.db:
+            self._write("presets", presets)
+            self._write("presetRevision", self.get("presetRevision", 0) + 1)
+
+    def remove_preset(self, feature):
+        presets = self.get("presets", {})
+        if feature not in presets:
+            return
+        del presets[feature]
+        with self.db:
+            self._write("presets", presets)
+            self._write("presetRevision", self.get("presetRevision", 0) + 1)
 
     def update_profile(self, profile_id, revision, **changes):
         with self.db:
@@ -87,37 +107,8 @@ class Store:
             profile.update(changes, revision=revision + 1)
             if "config" in changes:
                 profile.pop("source", None)
+                profile["preset"] = False
             self._write("versionConfigs", profiles)
-
-    def sync_version_configs(self, incoming):
-        if not incoming:
-            return {"added": 0, "updated": 0}
-        with self.db:
-            profiles = self.get("versionConfigs", [])
-            added = updated = 0
-            for item in incoming:
-                version = version_key(item["version"])
-                existing = next((row for row in profiles if row.get("version") and
-                                 version_key(row["version"]) == version and
-                                 not row.get("minVersion") and not row.get("maxVersion")), None)
-                if existing is None:
-                    profile = dict(item)
-                    profile.update(id=secrets.token_urlsafe(10), version=version, revision=1,
-                                   overrides=item.get("overrides", []))
-                    profiles.append(profile)
-                    added += 1
-                    continue
-                if existing.get("source") not in ("rules", "github"):
-                    continue
-                fields = ("name", "enabled", "version", "minVersion", "maxVersion", "config")
-                changes = {key: item[key] for key in fields if existing.get(key) != item.get(key)}
-                if not changes:
-                    continue
-                existing.update(changes, revision=existing["revision"] + 1, source=item.get("source", "github"))
-                updated += 1
-            if added or updated:
-                self._write("versionConfigs", profiles)
-        return {"added": added, "updated": updated}
 
     def profile_override(self, profile_id, revision, value, remove=False):
         profiles = self.get("versionConfigs", [])
@@ -189,23 +180,17 @@ class Store:
         result["bodyBase64"] = base64.b64encode(result.pop("body")).decode()
         return result
 
-    def replay_result(self, request_id, response=None, error=None, profile_id="default", client_version=None, stage=True):
+    def replay_result(self, request_id, response=None, error=None):
         with self.db:
             if response is None:
                 self.db.execute("UPDATE requests SET error=? WHERE id=?", (error, request_id))
             else:
                 self.db.execute("UPDATE requests SET replay_response=?,error=? WHERE id=?",
                                 (json.dumps(response), error, request_id))
-                if not stage:
-                    return
-                self._write("pendingReplay", {"id": secrets.token_urlsafe(18), "requestId": request_id,
-                                             "fetchedAt": time.time(), "config": response,
-                                             "profileId": profile_id, "clientVersion": client_version})
 
-    def apply_replay_review(self, review_id, revision, config, cloud_rules, clear_overrides):
+    def apply_replay_review(self, pending, revision, config, cloud_rules, clear_overrides):
         with self.db:
-            pending = self.get("pendingReplay")
-            if pending is None or pending["id"] != review_id:
+            if pending is None:
                 return "replaced"
             profile_id = pending.get("profileId", "default")
             profiles = self.get("versionConfigs", [])
@@ -220,8 +205,9 @@ class Store:
                     overrides = [] if clear_overrides else [row for row in profile.get("overrides", [])
                         if (row["section"], row["id"]) not in cloud_rules]
                     profile.update(config=config, overrides=overrides, revision=profile["revision"] + 1)
+                    profile.pop("source", None)
+                    profile["preset"] = False
                     self._write("versionConfigs", profiles)
-                    self._write("pendingReplay", None)
                     return None
                 self._write("config", config)
                 if clear_overrides:
@@ -229,7 +215,6 @@ class Store:
                 else:
                     self.db.executemany("DELETE FROM overrides WHERE section=? AND id=?", cloud_rules)
                 self._bump_revision()
-            self._write("pendingReplay", None)
         return None
 
     def overrides(self):

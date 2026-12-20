@@ -4,17 +4,6 @@ import re
 from .protocol import SECTIONS
 
 
-GATE_DEFAULTS = {
-    "2929582856": False,
-    "665873859": False,
-    "2958834185": True,
-    "3079718369": True,
-    "4263582812": False,
-    "2533914996": False,
-    "codex_desktop_idle_updates_default_on": False,
-    "codex-app-serial-number": False,
-    "lenovo_preload_reward_device_serial": False,
-}
 SUPPRESSION_FIELDS = {
     "suppress_ads", "suppress_upsell", "suppress_left_nav_login_upsell",
     "remove_early_access_upsell", "skip_image_gen_inline_upsell_component",
@@ -25,13 +14,21 @@ EMPTY_FIELDS = {
     "one_click_free_trial_enabled_entrypoints", "one_click_free_trial_preflight_entrypoints",
 }
 OPTIONAL_BEHAVIOR = re.compile(
-    r"(?:^|_)(?:ads?|advertising|telemetry|analytics|logging|logger|promo|upsell|nudge)(?:_|$)", re.I)
+    r"(?:^|[_\-.\s])(?:ads?|advertising|telemetry|analytics|logging|logger|report(?:ing)?|promo|upsell|nudge)(?:[_\-.\s]|$)", re.I)
 PROMOTIONAL_BEACON = re.compile(r"(?:^|_)beacon(?:_.*)?_enabled$|^show_upgrade_beacon$", re.I)
 AD_FIELDS = {"conversation_ads_hydration_enabled", "ad_browser_prewarming_enabled"}
 DISABLING_NAME = re.compile(r"(?:^|_)(?:disable|disabled|hide|hidden|block|blocked|deny|denied|skip|suppress|remove)(?:_|$)", re.I)
+TESTING_NAME = re.compile(r"(?:^|[_.\-\s])(?:test|testing|experiment|experimental|rollout|rollouts)(?:[_.\-\s]|$)", re.I)
+DEBUGGING_NAME = re.compile(r"(?:^|[_.\-\s])debug(?:ger|ging)?(?:[_.\-\s]|$)", re.I)
+
+
+def enabled_name(name):
+    normalized = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+    return not bool(DISABLING_NAME.search(normalized) or re.search(r"kill.?switch", normalized, re.I))
 
 
 def behavior_value(name, value):
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
     if name in EMPTY_FIELDS and isinstance(value, list):
         return []
     if type(value) is bool:
@@ -58,22 +55,46 @@ def behavior_description(name):
     return ""
 
 
-def apply_behavior_policy(config):
+def apply_behavior_policy(config, catalog=None, enable_development=False):
     result = copy.deepcopy(config)
+    metadata = {(row["section"], row["id"]): row for row in (catalog or {}).get("rules", [])}
+    for row in (catalog or {}).get("rules", []):
+        if row.get("name"):
+            metadata.setdefault((row["section"], row["name"]), row)
+
+    def names_for(section, rule_id, row):
+        info = metadata.get((section, rule_id), {})
+        values = (rule_id, row.get("name", ""), info.get("name", ""), info.get("title", ""),
+                  info.get("description", ""), *(info.get("featureKeys", []) or []))
+        return " ".join(re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", str(value)) for value in values)
 
     def visit(value, name=""):
         if not isinstance(value, dict):
             return
-        if (AD_FIELDS.intersection(value) or OPTIONAL_BEHAVIOR.search(name)) and type(value.get("enabled")) is bool:
+        normalized_name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+        if (AD_FIELDS.intersection(value) or OPTIONAL_BEHAVIOR.search(normalized_name)) and type(value.get("enabled")) is bool:
             value["enabled"] = False
         for name, original in list(value.items()):
-            value[name] = behavior_value(name, original)
+            updated = behavior_value(name, original)
+            normalized = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+            if enable_development and type(updated) is bool and (
+                    TESTING_NAME.search(normalized) or DEBUGGING_NAME.search(normalized)):
+                updated = True
+            value[name] = updated
             visit(value[name], name)
 
     for section in SECTIONS:
         for rule_id, row in result.get(section, {}).items():
-            if section == "feature_gates" and rule_id in GATE_DEFAULTS:
-                row["value"] = GATE_DEFAULTS[rule_id]
+            info = metadata.get((section, rule_id), {})
+            names = names_for(section, rule_id, row)
+            if section == "feature_gates" and type(info.get("defaultEnabled")) is bool:
+                row["value"] = info["defaultEnabled"]
+            elif section == "feature_gates" and not enabled_name(names):
+                row["value"] = False
+            elif section == "feature_gates" and enable_development and (TESTING_NAME.search(names) or DEBUGGING_NAME.search(names)):
+                row["value"] = True
+            elif section == "feature_gates" and enable_development and type(row.get("value")) is bool:
+                row["value"] = behavior_value(names, row["value"])
             else:
                 if section == "layer_configs" and rule_id == "chatgpt_client_sessions":
                     row["value"]["enabled"] = False

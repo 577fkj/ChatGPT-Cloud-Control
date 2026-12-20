@@ -113,7 +113,6 @@ def run(image):
         check_direct_https(name)
 
         token = login(base, name)
-        request(base, "/api/settings", {"fetchMissingVersionFromUpstream": False}, token, method="PUT")
         try:
             request(base, "/api/certificates/regenerate", {}, token)
         except urllib.error.HTTPError as error:
@@ -130,9 +129,6 @@ def run(image):
                     raise AssertionError("Old CA verified the regenerated certificate")
         except ssl.SSLCertVerificationError:
             pass
-        defaults = json.loads(request(base, "/api/config", token=token))
-        assert len(defaults["feature_gates"]) > 1000
-        assert defaults["layer_configs"]["3902942138"]["value"]["memories"] is True
         assert json.loads(request(base, "/api/requests", token=token)) == []
         configuration = {"feature_gates": {"101": {"name": "101", "value": False, "rule_id": "default"}},
                          "dynamic_configs": {}, "layer_configs": {}, "has_updates": True, "time": 12345}
@@ -141,9 +137,11 @@ def run(image):
             "postData": {"text": json.dumps({"user": {"appVersion": "26.9"}})}},
             "response": {"status": 200, "content": {"text": json.dumps(configuration)}}}]}}
         request(base, "/api/har", capture, token)
-        current = json.loads(request(base, "/api/version-configs", token=token))
-        initial_profile_count = len(current["items"])
-        current_id = current["currentProfileId"]
+        assert json.loads(request(base, "/api/config", token=token)) == configuration
+        current = json.loads(request(base, "/api/version-configs", {
+            "name": "Container current version", "version": "26.8", "config": configuration}, token))
+        initial_profile_count = len(json.loads(request(base, "/api/version-configs", token=token))["items"])
+        current_id = current["id"]
         current_json = json.loads(request(base, f"/api/config/json?profileId={current_id}", token=token))
         request(base, "/api/config/json", {"profileId": current_id, "revision": current_json["revision"],
                                          "document": configuration}, token, method="PUT")
@@ -180,11 +178,11 @@ def run(image):
         archive = json.loads(request(base, "/api/requests/export-har?version=26.10", token=token))
         assert len(archive["log"]["entries"]) == 10
         assert json.loads(archive["log"]["entries"][0]["response"]["content"]["text"])["feature_gates"]["101"]["value"] is True
-        nearest = json.loads(request(base, "/v1/initialize", {"user": {"appVersion": "26.11"}}))
-        assert nearest["feature_gates"]["101"]["value"] is True
+        base_version = json.loads(request(base, "/v1/initialize", {"user": {"appVersion": "26.8"}}))
+        assert base_version["feature_gates"]["101"]["value"] is False
         request(base, "/api/request-retention", {"perVersion": 3}, token, method="PUT")
         groups = json.loads(request(base, "/api/request-versions", token=token))["items"]
-        assert [(row["version"], row["count"]) for row in groups] == [("26.11", 1), ("26.10", 3), ("26.9", 3)]
+        assert [(row["version"], row["count"]) for row in groups] == [("26.10", 3), ("26.9", 3), ("26.8", 1)]
         old_password = stored_password(name)
         new_password = "container-persistent-password"
         request(base, "/api/password", {"currentPassword": old_password, "newPassword": new_password}, token)
@@ -210,7 +208,7 @@ def run(image):
         assert json.loads(request(base, f"/api/requests/{detail['id']}", token=token))["response"] == detail["response"]
         assert json.loads(request(base, "/api/config", token=token))["feature_gates"]["101"]["value"] is False
         docker("exec", name, "python", "-c", "from pathlib import Path; assert not Path('/app/admin/node_modules').exists(); assert not list(Path('/app').rglob('*.har')); assert not list(Path('/app').rglob('*.key'))")
-        print("Container checks passed: UI, immediate password change, authentication, HTTPS, defaults, HAR import, version routing, per-version retention and volume persistence")
+        print("Container checks passed: UI, immediate password change, authentication, HTTPS, HAR import, version routing, per-version retention and volume persistence")
     finally:
         subprocess.run(["docker", "rm", "--force", name], capture_output=True)
         docker("volume", "rm", volume)

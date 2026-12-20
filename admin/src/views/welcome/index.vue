@@ -19,7 +19,6 @@ const errorDialog = ref(false);
 const errorText = ref("");
 const openingDetail = ref("");
 const openingReplay = ref(0);
-const openingReview = ref(false);
 const exportingHar = ref(false);
 const savingRetention = ref(false);
 let refreshSequence = 0;
@@ -47,7 +46,6 @@ function interacting() {
     errorDialog.value ||
     openingDetail.value ||
     openingReplay.value ||
-    openingReview.value ||
     exportingHar.value ||
     savingRetention.value ||
     document.activeElement?.matches("input, textarea, [contenteditable=true]")
@@ -184,22 +182,16 @@ async function replay() {
     replaying.value = false;
   }
 }
-async function openReview() {
-  if (openingReview.value) return;
-  openingReview.value = true;
-  try {
-    const result = await api<ReplayReview | null>("get", "replay-review");
-    if (result) {
-      review.value = result;
-      reviewDialog.value = true;
-    } else {
-      ElMessage.info("没有待确认的云端配置");
-      await refresh();
-    }
-  } catch {
-  } finally {
-    openingReview.value = false;
-  }
+async function discardReview() {
+  const current = review.value;
+  if (!current) return;
+  review.value = undefined;
+  await api(
+    "delete",
+    `replay-review?reviewId=${encodeURIComponent(current.id)}`,
+    undefined,
+    { silent: true }
+  ).catch(() => {});
 }
 async function exportHar() {
   if (exportingHar.value) return;
@@ -214,8 +206,8 @@ async function exportHar() {
   }
 }
 async function applied() {
-  reviewDialog.value = false;
   review.value = undefined;
+  reviewDialog.value = false;
   await refresh();
 }
 function originalBody() {
@@ -227,7 +219,18 @@ onMounted(() => {
     refresh(true).catch(() => {});
   }, 5000);
 });
-onUnmounted(() => clearInterval(timer));
+onUnmounted(() => {
+  clearInterval(timer);
+  const current = review.value;
+  if (current) {
+    void api(
+      "delete",
+      `replay-review?reviewId=${encodeURIComponent(current.id)}`,
+      undefined,
+      { silent: true }
+    ).catch(() => {});
+  }
+});
 </script>
 
 <template>
@@ -274,12 +277,6 @@ onUnmounted(() => clearInterval(timer));
               @change="saveRetention"
             />
             <el-button :loading="loading" @click="refresh()">刷新</el-button
-            ><el-button
-              v-if="status.pendingReplay"
-              type="warning"
-              :loading="openingReview"
-              @click="openReview"
-              >查看待确认差异</el-button
             ><el-button
               type="primary"
               :loading="exportingHar"
@@ -352,11 +349,6 @@ onUnmounted(() => clearInterval(timer));
               type="danger"
               @click="showError(row.error)"
               >重发失败</el-button
-            >
-            <el-tag
-              v-else-if="status.pendingReplay?.requestId === row.id"
-              type="warning"
-              >待确认</el-tag
             >
             <el-tag v-else :type="row.hasResponse ? 'success' : 'info'">{{
               row.hasResponse ? "已获取配置" : "已缓存"
@@ -484,6 +476,7 @@ onUnmounted(() => clearInterval(timer));
       :title="`配置差异 · ${review?.profileName ?? '默认配置'}`"
       width="min(1280px, 96vw)"
       destroy-on-close
+      @close="discardReview"
     >
       <ReplayReviewPanel v-if="review" :review="review" @applied="applied" />
     </el-dialog>

@@ -2,7 +2,6 @@ import copy
 
 import pytest
 
-from server.defaults import generate_config
 from server.protocol import validate_config
 from test_service import CONFIG, REQUEST, service
 
@@ -21,16 +20,6 @@ def read_live_names(config):
         "feature_gates": set(names["feature_gates"]),
         "dynamic_configs": set([*names["dynamic_configs"], *names["experiments"]]),
         "layer_configs": set(names["layer_configs"]),
-    }
-
-
-def test_generated_configuration_supports_live_value_initialization():
-    config = generate_config({"rules": [
-        {"section": "feature_gates", "id": "101"},
-        {"section": "dynamic_configs", "id": "202"},
-    ]}, {})
-    assert read_live_names(config) == {
-        "feature_gates": {"101"}, "dynamic_configs": {"202"}, "layer_configs": set(),
     }
 
 

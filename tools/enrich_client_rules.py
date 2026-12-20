@@ -80,15 +80,15 @@ def enrich(client, static_path, catalog_path, semantics_path, observations_path,
     records = {(row["section"], row["id"]): row for row in catalog["rules"]}
     if database and database.exists():
         with sqlite3.connect(database) as db:
-            rows = db.execute("SELECT key,value FROM settings WHERE key IN ('config','pendingReplay','catalog')").fetchall()
+            rows = db.execute("SELECT key,value FROM settings WHERE key IN ('config','catalog')").fetchall()
         stored = {key: json.loads(value) for key, value in rows}
-        for document in (stored.get("config"), (stored.get("pendingReplay") or {}).get("config")):
-            if document:
-                for section in SECTIONS:
-                    for rule_id, row in document[section].items():
-                        records.setdefault((section, rule_id), {"section": section, "id": rule_id, "name": "", "title": "",
-                            "description": "", "confidence": "unresolved", "source": [],
-                            "parameters": [{key: value for key, value in field.items() if key != "value"} for field in parameters(row["value"])]})
+        document = stored.get("config")
+        if document:
+            for section in SECTIONS:
+                for rule_id, row in document[section].items():
+                    records.setdefault((section, rule_id), {"section": section, "id": rule_id, "name": "", "title": "",
+                        "description": "", "confidence": "unresolved", "source": [],
+                        "parameters": [{key: value for key, value in field.items() if key != "value"} for field in parameters(row["value"])]})
         for row in (stored.get("catalog") or {}).get("rules", []):
             if (row["section"], row["id"]) in records:
                 records[row["section"], row["id"]].update(row)

@@ -17,6 +17,8 @@ export type Rule = {
   description: string;
   confidence: string;
   candidateNames: string[];
+  feature: string;
+  featureName: string;
   source: any[];
   version: number;
   ruleId: string;
@@ -31,13 +33,29 @@ export type Network = {
   githubRepo: string;
   githubBranch: string;
   githubPath: string;
-  fetchMissingVersionFromUpstream: boolean;
   githubTokenSet?: boolean;
 };
 export type JsonRule = {
   document: Record<string, any>;
   descriptions: Record<string, string>;
   revision: number;
+};
+export type PresetItem = {
+  version: string;
+  section: string;
+  id: string;
+  name: string;
+};
+export type PresetGroup = {
+  feature: string;
+  name: string;
+  value: any;
+  overridden: boolean;
+  items: PresetItem[];
+};
+export type PresetSummary = {
+  shared: PresetGroup[];
+  versions: { version: string; features: PresetGroup[] }[];
 };
 export type ReviewItem = {
   section: string;

@@ -29,7 +29,6 @@ def test_replay_reports_refused_proxy_connection_and_saves_details(service):
     assert f"127.0.0.1:{port}" in record["error"]
     assert "private-password" not in record["error"]
     assert record["response"]
-    assert client.get("/api/replay-review").json() is None
     assert client.post("/v1/initialize", json=REQUEST).json()["feature_gates"]["101"]["value"] is False
 
 

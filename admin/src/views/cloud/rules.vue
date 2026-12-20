@@ -37,6 +37,7 @@ const jsonText = ref("");
 const jsonError = ref("");
 const loadingJson = ref(false);
 const exporting = ref("");
+const savingPreset = ref("");
 const confidence: Record<string, string> = {
   confirmed: "已确认",
   parameters: "参数解析",
@@ -144,6 +145,16 @@ async function reset(row: Rule, parameter: Parameter) {
     saving.value = false;
   }
 }
+async function addPreset(row: Rule) {
+  if (!row.feature || savingPreset.value) return;
+  savingPreset.value = row.feature;
+  try {
+    await api("put", "presets", { feature: row.feature, value: row.value });
+    ElMessage.success("已加入预设");
+  } finally {
+    savingPreset.value = "";
+  }
+}
 function setJson(result: JsonRule) {
   jsonData.value = result;
   jsonText.value = JSON.stringify(result.document, null, 2);
@@ -238,7 +249,7 @@ watch(
       </el-select>
       <el-input
         v-model="filter.q"
-        placeholder="搜索 ID、名称或参数"
+        placeholder="搜索 ID、功能或参数"
         clearable
         class="search"
         @keyup.enter="search"
@@ -273,6 +284,7 @@ watch(
       <el-table-column label="功能" min-width="250"
         ><template #default="{ row }"
           ><span>{{ row.name || row.title || "—" }}</span
+          ><code v-if="row.feature" class="feature">{{ row.feature }}</code
           ><el-tag v-if="row.overridden" size="small" class="changed"
             >已修改</el-tag
           ></template
@@ -308,10 +320,17 @@ watch(
           }}</span>
         </template></el-table-column
       >
-      <el-table-column label="操作" width="140" fixed="right"
+      <el-table-column label="操作" width="215" fixed="right"
         ><template #default="{ row }"
           ><el-button link type="primary" @click="open(row as Rule)"
             >配置</el-button
+          ><el-button
+            link
+            type="primary"
+            :loading="savingPreset === row.feature"
+            :disabled="!row.feature"
+            @click="addPreset(row as Rule)"
+            >加入预设</el-button
           ><el-button
             v-if="row.section === 'feature_gates' && row.overridden"
             link
@@ -467,6 +486,11 @@ watch(
 }
 .changed {
   margin-left: 10px;
+}
+.feature {
+  margin-left: 8px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 .parameter-preview {
   font-size: 12px;

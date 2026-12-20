@@ -35,6 +35,12 @@ export default {
       meta: { title: "版本配置", icon: "ep/collection" }
     },
     {
+      path: "/presets",
+      name: "PresetRules",
+      component: () => import("@/views/cloud/presets.vue"),
+      meta: { title: "预设规则", icon: "ep/operation" }
+    },
+    {
       path: "/certificates",
       name: "Certificates",
       component: () => import("@/views/cloud/certificates.vue"),

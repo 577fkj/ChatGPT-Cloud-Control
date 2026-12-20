@@ -14,6 +14,7 @@ type Profile = {
   version: string;
   minVersion: string;
   maxVersion: string;
+  preset: boolean;
   revision: number;
   config?: any;
 };
@@ -57,6 +58,7 @@ const readingImport = ref(false);
 const opening = ref("");
 const exporting = ref("");
 const removing = ref("");
+const toggling = ref("");
 async function readImport(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -122,7 +124,8 @@ const form = reactive({
   enabled: true,
   version: "",
   minVersion: "",
-  maxVersion: ""
+  maxVersion: "",
+  preset: false
 });
 let loadSequence = 0;
 async function load() {
@@ -154,12 +157,13 @@ async function open(row?: Profile) {
       enabled: profile?.enabled ?? true,
       version: profile?.version ?? "",
       minVersion: profile?.minVersion ?? "",
-      maxVersion: profile?.maxVersion ?? ""
+      maxVersion: profile?.maxVersion ?? "",
+      preset: profile?.preset ?? false
     });
     revision.value = profile?.revision ?? 0;
     mode.value = profile?.minVersion || profile?.maxVersion ? "range" : "exact";
     jsonText.value = JSON.stringify(
-      profile?.config ?? (await api("get", "config")),
+      profile?.config ?? {},
       null,
       2
     );
@@ -200,6 +204,23 @@ async function save() {
     await load();
   } finally {
     saving.value = false;
+  }
+}
+async function togglePreset(row: Profile, value: boolean) {
+  if (toggling.value) return;
+  toggling.value = row.id;
+  try {
+    const result = await api<{ preset: boolean; revision: number }>(
+      "put",
+      `version-configs/${row.id}/preset`,
+      { enabled: value, revision: row.revision }
+    );
+    row.preset = result.preset;
+    row.revision = result.revision;
+  } catch {
+    await load();
+  } finally {
+    toggling.value = "";
   }
 }
 async function remove(row: Profile) {
@@ -265,6 +286,14 @@ onMounted(load);
           }}</el-tag></template
         ></el-table-column
       >
+      <el-table-column label="预设覆盖" width="110"
+        ><template #default="{ row }"
+          ><el-switch
+            :model-value="row.preset"
+            :loading="toggling === row.id"
+            :disabled="!!toggling && toggling !== row.id"
+            @change="value => togglePreset(row as Profile, value as boolean)" /></template
+      ></el-table-column>
       <el-table-column label="操作" width="320"
         ><template #default="{ row }"
           ><el-button link type="primary" @click="showRules(row as Profile)"
@@ -339,6 +368,9 @@ onMounted(load);
           ></el-radio-group
         ></el-form-item
       >
+      <el-form-item label="预设覆盖"
+        ><el-switch v-model="form.preset"
+      /></el-form-item>
       <el-form-item v-if="mode === 'exact'" label="版本"
         ><el-input v-model="form.version" placeholder="26.1212.5555"
       /></el-form-item>

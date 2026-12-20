@@ -90,6 +90,9 @@ def validate_profile(value, profiles, profile_id=None):
     result = {"name": name.strip(), "enabled": value.get("enabled", True)}
     if type(result["enabled"]) is not bool:
         raise ValueError("enabled 必须为布尔值")
+    result["preset"] = value.get("preset", False)
+    if type(result["preset"]) is not bool:
+        raise ValueError("preset 必须为布尔值")
     for key in ("version", "minVersion", "maxVersion"):
         text = value.get(key, "")
         if not isinstance(text, str):
@@ -123,4 +126,5 @@ def validate_profile(value, profiles, profile_id=None):
 
 def profile_summary(profile):
     return {**{key: profile[key] for key in ("id", "name", "enabled", "version", "minVersion", "maxVersion", "revision")},
+            "preset": profile.get("preset", profile.get("source") == "upstream"),
             "counts": {section: len(profile["config"][section]) for section in ("feature_gates", "dynamic_configs", "layer_configs")}}
