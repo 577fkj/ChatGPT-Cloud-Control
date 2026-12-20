@@ -19,6 +19,9 @@ def validate_network(settings):
     for key in ("proxy", "upstreamIp", "githubRepo", "githubBranch", "githubToken"):
         if key in settings and not isinstance(settings[key], str):
             raise ValueError(f"{key} 必须为字符串")
+    match_patch = settings.get("matchPatch", True)
+    if type(match_patch) is not bool:
+        raise ValueError("matchPatch 必须为布尔值")
     proxy = settings.get("proxy", "").strip()
     if proxy:
         parsed = urlsplit(proxy)
@@ -39,7 +42,7 @@ def validate_network(settings):
     if len(token) > 512 or any(character.isspace() for character in token):
         raise ValueError("GitHub Token 格式无效")
     return {"proxy": proxy, "upstreamIp": address, "githubRepo": repo,
-            "githubBranch": branch, "githubToken": token}
+            "githubBranch": branch, "githubToken": token, "matchPatch": match_patch}
 
 
 async def read_json(client, method, url, diagnostics=None, **kwargs):

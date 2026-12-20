@@ -5,7 +5,8 @@ from pathlib import Path
 
 from .behavior import apply_behavior_policy
 from .protocol import SECTIONS
-from .versions import parse_version, version_key
+from .versions import (is_major_minor_version, major_minor_key, parse_version, select_profile,
+                       version_key, version_order)
 
 
 def load_preset_document(path, version_features=None):
@@ -57,12 +58,52 @@ def validate_preset_document(document, version_features=None):
     return document
 
 
-def preset_group_summary(documents, state, version_features=None):
+def preset_group_summary(
+    documents, state, version_features=None, profiles=(), default_config=None, match_patch=True
+):
     result = {"cloud": [], "local": []}
     metadata = {}
-    for rules in (version_features or {}).values():
-        for rule in rules:
+    rules_by_version = {
+        version: {rule["feature"]: rule for rule in rules_for_version(version_features, version, match_patch)}
+        for version in (version_features or {})
+    }
+    for version in sorted(rules_by_version, key=version_order, reverse=True):
+        for rule in rules_by_version[version].values():
             metadata.setdefault(rule["feature"], rule)
+    ordered_rules = sorted(rules_by_version.items(), key=lambda row: version_order(row[0]), reverse=True)
+
+    def versions_for(feature):
+        result = []
+        for version, rules in ordered_rules:
+            rule = rules.get(feature)
+            if rule is None:
+                result.append({
+                    "version": version,
+                    "section": "",
+                    "id": "",
+                    "hasRule": False,
+                    "hasDefault": False,
+                    "defaultValue": None,
+                })
+                continue
+            profile = select_profile(profiles, version, match_patch)
+            config = (
+                profile.get("config")
+                if profile and profile.get("config") is not None
+                else default_config or {}
+            )
+            value = config.get(rule["section"], {}).get(rule["id"])
+            has_default = isinstance(value, dict) and "value" in value
+            result.append({
+                "version": version,
+                "section": rule["section"],
+                "id": rule["id"],
+                "hasRule": True,
+                "hasDefault": has_default,
+                "defaultValue": value.get("value") if has_default else None,
+            })
+        return result
+
     for source in result:
         for group in documents.get(source, {}).get("groups", []):
             saved = state.get(source, {}).get(group["id"], {})
@@ -74,6 +115,7 @@ def preset_group_summary(documents, state, version_features=None):
                     **{key: metadata.get(item["feature"], {}).get(key, "") for key in ("name", "section", "id")},
                     **item,
                     "enabled": saved.get("items", {}).get(item["feature"], item.get("enabled", True)),
+                    "versions": versions_for(item["feature"]),
                 } for item in group["items"]],
             })
     return result
@@ -111,14 +153,18 @@ def load_version_features(directory):
     return versions
 
 
-def rules_for_version(version_features, version):
+def rules_for_version(version_features, version, match_patch=True):
     if not version:
         return []
     key = version_key(version)
-    if key in version_features:
+    if match_patch and key in version_features:
         return version_features[key]
     if not version_features:
         return []
+    base_key = major_minor_key(version)
+    for candidate in version_features:
+        if is_major_minor_version(candidate) and major_minor_key(candidate) == base_key:
+            return version_features[candidate]
     current = parse_version(version)
     base = max(max(parse_version(item)) for item in version_features) + 1
     base = max(base, max(current) + 1, 2)
@@ -135,9 +181,9 @@ def rules_for_version(version_features, version):
     return version_features[nearest]
 
 
-def apply_version_preset(config, version, version_features, presets, group_state=None):
+def apply_version_preset(config, version, version_features, presets, group_state=None, match_patch=True):
     group_state = group_state or {}
-    rules = rules_for_version(version_features, version)
+    rules = rules_for_version(version_features, version, match_patch)
     metadata = [{
         "section": rule["section"], "id": rule["id"], "name": rule.get("name", ""),
         "title": rule.get("name", ""), "featureKeys": [rule["feature"]],

@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from server.presets import apply_version_preset, load_preset_document, load_version_features, rules_for_version
+from server.presets import (apply_version_preset, load_preset_document, load_version_features,
+                            preset_group_summary, rules_for_version)
 from server.protocol import apply_overrides, validate_config
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -169,3 +170,42 @@ def test_missing_version_uses_nearest_rules():
     assert result["feature_gates"]["10"]["value"] is True
     assert [rule["id"] for rule in rules_for_version(features, "26.9")] == ["10"]
     assert rules_for_version(features, "") == []
+
+
+def test_patch_rules_precede_major_rules_and_summary_has_version_defaults():
+    feature = "sample"
+    major_rule = {"section": "feature_gates", "id": "10", "feature": feature, "name": "Major"}
+    patch_rule = {"section": "feature_gates", "id": "11", "feature": feature, "name": "Patch"}
+    patch_only_rule = {"section": "feature_gates", "id": "12", "feature": "patch-only", "name": "Patch only"}
+    features = {"26.12": [major_rule], "26.12.4": [patch_rule, patch_only_rule]}
+    assert rules_for_version(features, "26.12.4")[0]["id"] == "11"
+    assert rules_for_version(features, "26.12.4", match_patch=False)[0]["id"] == "10"
+
+    profiles = [
+        {"id": "major", "enabled": True, "version": "26.12",
+         "config": {"feature_gates": {"10": {"value": False}}}},
+        {"id": "patch", "enabled": True, "version": "26.12.4",
+         "config": {"feature_gates": {"11": {"value": True}}}},
+    ]
+    documents = {
+        "cloud": {"groups": [{"id": "sample", "name": "Sample", "items": [
+            {"feature": feature, "value": True}, {"feature": "patch-only", "value": True},
+        ]}]},
+        "local": {"groups": []},
+    }
+    item = preset_group_summary(documents, {}, features, profiles)["cloud"][0]["items"][0]
+    assert item["id"] == "11"
+    assert item["versions"] == [
+        {"version": "26.12.4", "section": "feature_gates", "id": "11", "hasRule": True, "hasDefault": True, "defaultValue": True},
+        {"version": "26.12", "section": "feature_gates", "id": "10", "hasRule": True, "hasDefault": True, "defaultValue": False},
+    ]
+    patch_only = preset_group_summary(documents, {}, features, profiles)["cloud"][0]["items"][1]
+    assert patch_only["versions"][0]["id"] == "12"
+    assert patch_only["versions"][0]["hasDefault"] is False
+    assert patch_only["versions"][1] == {
+        "version": "26.12", "section": "", "id": "", "hasRule": False,
+        "hasDefault": False, "defaultValue": None,
+    }
+    fallback = preset_group_summary(documents, {}, features, profiles, match_patch=False)["cloud"][0]["items"][0]
+    assert fallback["versions"][0]["id"] == "10"
+    assert fallback["versions"][0]["defaultValue"] is False

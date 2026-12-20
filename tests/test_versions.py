@@ -73,6 +73,47 @@ def test_version_validation_and_revision_conflicts(service):
     assert client.request("DELETE", f"/api/version-configs/{exact['id']}", json={"revision": saved.json()["revision"]}).status_code == 200
 
 
+def test_patch_client_version_uses_patch_profile_then_major_profile(service):
+    _, client, _ = service
+    major_config = copy.deepcopy(CONFIG)
+    major_config["feature_gates"]["101"]["value"] = True
+    patch_config = copy.deepcopy(CONFIG)
+    patch_config["feature_gates"]["101"]["value"] = False
+    major = add_profile(client, version="26.12", config=major_config)
+    patch = add_profile(client, version="26.12.4", config=patch_config)
+
+    exact = client.post("/v1/initialize", json={"user": {"appVersion": "26.12.4"}})
+    exact.raise_for_status()
+    assert exact.headers["X-AB-Config-Profile"] == patch["id"]
+    assert exact.headers["X-AB-Config-Match"] == "exact"
+
+    client.put("/api/settings", json={"matchPatch": False}).raise_for_status()
+    fallback = client.post("/v1/initialize", json={"user": {"appVersion": "26.12.4"}})
+    fallback.raise_for_status()
+    assert fallback.headers["X-AB-Config-Profile"] == major["id"]
+    assert fallback.headers["X-AB-Config-Match"] == "base"
+    assert fallback.json()["feature_gates"]["101"]["value"] is True
+
+
+def test_upstream_patch_fetch_runs_before_major_profile_fallback(service, monkeypatch):
+    app, client, _ = service
+    major = add_profile(client, version="26.12")
+    app.state.fetch_missing_version = True
+    calls = []
+
+    async def fetch(record, settings):
+        calls.append(record)
+        return copy.deepcopy(CONFIG)
+
+    monkeypatch.setattr("server.app.replay", fetch)
+    response = client.post("/v1/initialize", json={"user": {"appVersion": "26.12.4"}})
+    response.raise_for_status()
+    assert len(calls) == 1
+    assert response.headers["X-AB-Config-Match"] == "exact"
+    assert response.headers["X-AB-Config-Profile"] != major["id"]
+    assert any(profile["version"] == "26.12.4" for profile in app.state.store.get("versionConfigs"))
+
+
 def test_open_version_ranges_and_metadata_fallback():
     profiles = [
         {"id": "before", "enabled": True, "version": "", "minVersion": "", "maxVersion": "26.9"},
@@ -130,6 +171,24 @@ def test_delete_request_record_updates_version_history(service):
     assert [row["version"] for row in client.get("/api/request-versions").json()["items"]] == ["26.10"]
     assert [row["id"] for row in client.get("/api/requests?version=26.10").json()] == [retained_id]
     assert client.delete(f"/api/requests/{original_id}").status_code == 404
+
+
+def test_delete_client_version_removes_all_requests_for_that_version(service):
+    _, client, _ = service
+    version = REQUEST["user"]["appVersion"]
+    first = client.get("/api/requests").json()[0]["id"]
+    second = client.post("/v1/initialize", json={"user": {"appVersion": version}})
+    second.raise_for_status()
+    other = client.post("/v1/initialize", json={"user": {"appVersion": "26.12"}})
+    other.raise_for_status()
+
+    deleted = client.delete(f"/api/request-versions/{version}")
+
+    assert deleted.status_code == 200
+    assert deleted.json() == {"removed": 2}
+    assert client.get(f"/api/requests/{first}").status_code == 404
+    assert client.get(f"/api/requests/{second.headers['X-AB-Request-ID']}").status_code == 404
+    assert [row["version"] for row in client.get("/api/request-versions").json()["items"]] == ["26.12"]
 
 
 def test_old_request_database_migrates_versions(tmp_path):

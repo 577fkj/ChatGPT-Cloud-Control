@@ -42,12 +42,15 @@ class Store:
             self.set("admin_password", secrets.token_urlsafe(18))
         if self.get("network") is None:
             self.set("network", {"proxy": "", "upstreamIp": "", "githubRepo": "577fkj/ChatGPT-Cloud-Control",
-                                 "githubBranch": "main", "githubToken": ""})
+                                 "githubBranch": "main", "githubToken": "", "matchPatch": True})
         else:
             network = self.get("network")
             if "githubToken" not in network and not network.get("githubRepo"):
                 network["githubRepo"] = "577fkj/ChatGPT-Cloud-Control"
             network.setdefault("githubToken", "")
+            network.setdefault("matchPatch", True)
+            if type(network["matchPatch"]) is not bool:
+                network["matchPatch"] = True
             network.pop("versionPreset", None)
             network.pop("fetchMissingVersionFromUpstream", None)
             self.set("network", network)
@@ -182,6 +185,11 @@ class Store:
         with self.db:
             cursor = self.db.execute("DELETE FROM requests WHERE id=?", (request_id,))
         return cursor.rowcount == 1
+
+    def delete_requests(self, version):
+        with self.db:
+            cursor = self.db.execute("DELETE FROM requests WHERE client_version=?", (version_key(version),))
+        return cursor.rowcount
 
     def replay_result(self, request_id, response=None, error=None):
         with self.db:

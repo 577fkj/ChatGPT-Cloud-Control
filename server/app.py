@@ -104,19 +104,26 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
             "local": store.get("localPresets", {"schemaVersion": 1, "version": "local", "groups": []}),
         }
 
+    def patch_matching():
+        return store.get("network", {}).get("matchPatch", True)
+
     def profile_rules(profile):
-        return (rules_for_version(version_features, profile.get("version")) or default_rules) if profile else default_rules
+        return (
+            rules_for_version(version_features, profile.get("version"), patch_matching()) or default_rules
+            if profile else default_rules
+        )
 
     def effective_config(profile):
         if profile is None:
             return store.get("config") or {}
         if not profile.get("preset", profile.get("source") == "upstream"):
             return profile["config"]
-        key = (profile["id"], profile["revision"], store.get("presetRevision", 0))
+        match_patch = patch_matching()
+        key = (profile["id"], profile["revision"], store.get("presetRevision", 0), match_patch)
         cached = preset_cache.get(key)
         if cached is None:
             cached = apply_version_preset(profile["config"], profile.get("version"), version_features,
-                                          preset_documents(), store.get("presetGroupState", {}))
+                                          preset_documents(), store.get("presetGroupState", {}), match_patch)
             for stale in [item for item in preset_cache if item[0] == profile["id"] and item != key]:
                 preset_cache.pop(stale, None)
             preset_cache[key] = cached
@@ -250,9 +257,11 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
         raw = await body(request)
         decoded, encoding = decode_request(raw, request.headers.get("content-encoding", ""))
         version = client_version(decoded)
+        settings = store.get("network")
+        match_patch = settings.get("matchPatch", True)
         profiles = store.get("versionConfigs", [])
-        profile = select_profile(profiles, version)
-        match = profile_match(profile, version)
+        profile = select_profile(profiles, version, match_patch)
+        match = profile_match(profile, version, match_patch)
         url = "https://ab.chatgpt.com/v1/initialize" + (f"?{request.url.query}" if request.url.query else "")
         config = effective_config(profile) if profile is not None else store.get("config")
         upstream_error = None
@@ -261,11 +270,10 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
             not item["enabled"] and item.get("version") and version_key(item["version"]) == version_key(version)
             for item in profiles
         )
-        if (app.state.fetch_missing_version and
-                match in ("default", "nearest") and not disabled_exact_profile):
+        should_fetch_version = match in ("default", "nearest") or (match == "base" and match_patch)
+        if app.state.fetch_missing_version and should_fetch_version and not disabled_exact_profile:
             record = {"url": url, "headers": dict(request.headers), "bodyBase64": base64.b64encode(raw).decode("ascii"),
                       "decoded": decoded, "encoding": encoding}
-            settings = store.get("network")
             try:
                 upstream_config = await replay(record, settings)
                 if decoded.get("hash", "djb2") != upstream_config.get("hash_used", "djb2"):
@@ -279,12 +287,12 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
                             "version": version_key(version), "minVersion": "", "maxVersion": "", "revision": 1,
                             "config": upstream_config, "overrides": [], "source": "upstream", "preset": True
                         }])
-                    profile = select_profile(store.get("versionConfigs", []), version)
+                    profile = select_profile(store.get("versionConfigs", []), version, match_patch)
                 config = (effective_config(profile) if profile else
                           apply_version_preset(upstream_config, version, version_features,
                                                preset_documents(),
-                                               store.get("presetGroupState", {})))
-                match = profile_match(profile, version) if profile else "upstream"
+                                               store.get("presetGroupState", {}), match_patch))
+                match = profile_match(profile, version, match_patch) if profile else "upstream"
                 fetched_from_upstream = True
             except (httpx.HTTPError, OSError, ValueError) as error:
                 detail = network_failure_details(error, method="POST", url=url, settings=settings)
@@ -308,7 +316,7 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     @app.get("/api/status")
     async def status():
         versions = [row["version"] for row in store.request_versions() if row["version"] != "unknown"]
-        profile = select_profile(store.get("versionConfigs", []), versions[0]) if versions else None
+        profile = select_profile(store.get("versionConfigs", []), versions[0], patch_matching()) if versions else None
         config = effective_config(profile)
         return {"counts": {section: len(config.get(section, {})) for section in SECTIONS},
                 "requests": len(store.requests()), "overrides": len(store.overrides()), "configTime": config.get("time"),
@@ -318,7 +326,10 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
 
     @app.get("/api/presets")
     async def presets():
-        return preset_group_summary(preset_documents(), store.get("presetGroupState", {}), version_features)
+        return preset_group_summary(
+            preset_documents(), store.get("presetGroupState", {}), version_features,
+            store.get("versionConfigs", []), store.get("config"), patch_matching(),
+        )
 
     @app.get("/api/presets/export")
     async def export_presets(source: str = "local", group_id: str = ""):
@@ -465,6 +476,13 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     async def request_versions():
         return {"items": store.request_versions()}
 
+    @app.delete("/api/request-versions/{version}")
+    async def delete_request_version(version: str):
+        removed = store.delete_requests(version)
+        if pending_review and version_key(pending_review.get("clientVersion")) == version_key(version):
+            pending_review.clear()
+        return {"removed": removed}
+
     @app.get("/api/request-retention")
     async def request_retention():
         return {"perVersion": store.get("requestRetention", 10)}
@@ -496,11 +514,13 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     async def version_configs():
         profiles = store.get("versionConfigs", [])
         versions = [row["version"] if row["version"] != "unknown" else None for row in store.request_versions()]
+        match_patch = patch_matching()
         clients = []
         for version in versions:
-            profile = select_profile(profiles, version)
+            profile = select_profile(profiles, version, match_patch)
             clients.append({"version": version, "profileId": profile["id"] if profile else "default",
-                            "profileName": profile["name"] if profile else "默认配置", "matchType": profile_match(profile, version)})
+                            "profileName": profile["name"] if profile else "默认配置",
+                            "matchType": profile_match(profile, version, match_patch)})
         profiles = sorted(profiles, key=lambda row: parse_version(row["version"] or row["minVersion"] or row["maxVersion"]), reverse=True)
         return {"items": [profile_summary(profile) for profile in profiles], "clients": clients,
                 "currentProfileId": store.get("currentProfileId")}
@@ -617,7 +637,7 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
             store.set("versionConfigs", profiles + [profile])
             store.replay_result(request_id, response=response)
             return {"created": profile_summary(profile), "review": None}
-        profile = select_profile(store.get("versionConfigs", []), version)
+        profile = select_profile(store.get("versionConfigs", []), version, patch_matching())
         store.replay_result(request_id, response=response)
         pending_review.clear()
         pending_review.update({"id": secrets.token_urlsafe(18), "requestId": request_id, "fetchedAt": time.time(),

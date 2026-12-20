@@ -32,6 +32,7 @@ export type Network = {
   upstreamIp: string;
   githubRepo: string;
   githubBranch: string;
+  matchPatch: boolean;
   githubTokenSet?: boolean;
 };
 export type JsonRule = {
@@ -46,6 +47,14 @@ export type PresetGroupItem = {
   id: string;
   value: any;
   enabled: boolean;
+  versions: {
+    version: string;
+    section: string;
+    id: string;
+    hasRule: boolean;
+    hasDefault: boolean;
+    defaultValue: any;
+  }[];
 };
 export type PresetGroup = {
   id: string;

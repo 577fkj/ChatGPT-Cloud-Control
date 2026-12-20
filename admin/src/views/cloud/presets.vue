@@ -159,6 +159,46 @@ onMounted(() => load().catch(() => {}));
       <el-table-column type="expand">
         <template #default="{ row }">
           <el-table :data="row.items" row-key="feature" class="items">
+            <el-table-column type="expand">
+              <template #default="{ row: item }">
+                <el-table
+                  :data="item.versions"
+                  row-key="version"
+                  class="versions"
+                >
+                  <el-table-column
+                    prop="version"
+                    label="版本"
+                    min-width="150"
+                  />
+                  <el-table-column label="类型" min-width="170">
+                    <template #default="{ row: detail }">
+                      {{ detail.hasRule ? detail.section : "—" }}
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="ID" min-width="170">
+                    <template #default="{ row: detail }">
+                      {{ detail.hasRule ? detail.id : "—" }}
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="默认值" min-width="160">
+                    <template #default="{ row: detail }">
+                      <template v-if="detail.hasDefault">
+                        <el-tag
+                          v-if="typeof detail.defaultValue === 'boolean'"
+                          :type="detail.defaultValue ? 'success' : 'info'"
+                          >{{ detail.defaultValue ? "true" : "false" }}</el-tag
+                        >
+                        <code v-else>{{
+                          JSON.stringify(detail.defaultValue)
+                        }}</code>
+                      </template>
+                      <span v-else>—</span>
+                    </template>
+                  </el-table-column>
+                </el-table>
+              </template>
+            </el-table-column>
             <el-table-column prop="name" label="功能" min-width="220" />
             <el-table-column prop="feature" label="feature" min-width="250" />
             <el-table-column label="配置值" min-width="160">
@@ -257,6 +297,10 @@ onMounted(() => load().catch(() => {}));
 
 .items {
   margin: 12px 0;
+}
+
+.versions {
+  margin: 8px 0 8px 36px;
 }
 
 .actions .el-button + .el-button {

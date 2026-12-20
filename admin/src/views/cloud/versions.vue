@@ -29,6 +29,7 @@ const active = computed(() =>
 );
 const matches: Record<string, string> = {
   exact: "指定版本",
+  base: "主版本",
   range: "版本范围",
   nearest: "最近版本",
   default: "默认配置"

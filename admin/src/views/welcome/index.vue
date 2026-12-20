@@ -20,6 +20,7 @@ const errorText = ref("");
 const openingDetail = ref("");
 const openingReplay = ref(0);
 const deletingRequest = ref(0);
+const deletingVersion = ref("");
 const exportingHar = ref(false);
 const savingRetention = ref(false);
 let refreshSequence = 0;
@@ -48,6 +49,7 @@ function interacting() {
     openingDetail.value ||
     openingReplay.value ||
     deletingRequest.value ||
+    deletingVersion.value ||
     exportingHar.value ||
     savingRetention.value ||
     document.activeElement?.matches("input, textarea, [contenteditable=true]")
@@ -102,6 +104,7 @@ async function refresh(background = false) {
   }
 }
 async function selectVersion(value: string) {
+  if (deletingVersion.value) return;
   version.value = value;
   rows.value = [];
   await refresh();
@@ -151,6 +154,27 @@ async function removeRequest(row: any) {
   } catch {
   } finally {
     deletingRequest.value = 0;
+  }
+}
+async function removeVersion(row: any) {
+  if (deletingVersion.value) return;
+  const label = row.version === "unknown" ? "未知版本" : row.version;
+  try {
+    await ElMessageBox.confirm(
+      `删除客户端版本“${label}”及其 ${row.count} 条请求记录？`,
+      "删除客户端版本",
+      { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" }
+    );
+  } catch {
+    return;
+  }
+  deletingVersion.value = row.version;
+  try {
+    await api("delete", `request-versions/${encodeURIComponent(row.version)}`);
+    await refresh();
+  } catch {
+  } finally {
+    deletingVersion.value = "";
   }
 }
 async function openReplay(row: any) {
@@ -325,13 +349,21 @@ onUnmounted(() => {
           }}</template></el-table-column
         >
         <el-table-column label="请求数量" prop="count" width="140" />
-        <el-table-column label="操作" width="140"
+        <el-table-column label="操作" width="180"
           ><template #default="{ row }"
             ><el-button
               link
               type="primary"
+              :disabled="!!deletingVersion"
               @click.stop="selectVersion(row.version)"
               >查看请求</el-button
+            ><el-button
+              link
+              type="danger"
+              :loading="deletingVersion === row.version"
+              :disabled="!!deletingVersion"
+              @click.stop="removeVersion(row)"
+              >删除</el-button
             ></template
           ></el-table-column
         >

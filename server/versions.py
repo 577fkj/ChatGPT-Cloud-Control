@@ -31,17 +31,32 @@ def version_key(value):
     return ".".join(map(str, parts))
 
 
+def major_minor_key(value):
+    return version_key(".".join(map(str, parse_version(value)[:2])))
+
+
+def is_major_minor_version(value):
+    return len(version_key(value).split(".")) <= 2
+
+
 def version_order(value):
     return (0, ()) if value == "unknown" else (1, parse_version(value))
 
 
-def select_profile(profiles, version):
+def select_profile(profiles, version, match_patch=True):
     if version is None:
         return None
     parsed = parse_version(version)
     enabled = [profile for profile in profiles if profile["enabled"]]
+    if match_patch:
+        for profile in enabled:
+            if profile.get("version") and parse_version(profile["version"]) == parsed:
+                return profile
+    base_key = major_minor_key(version)
     for profile in enabled:
-        if profile.get("version") and parse_version(profile["version"]) == parsed:
+        profile_version = profile.get("version")
+        if (profile_version and is_major_minor_version(profile_version) and
+                major_minor_key(profile_version) == base_key):
             return profile
     for profile in enabled:
         if profile.get("version"):
@@ -70,12 +85,17 @@ def select_profile(profiles, version):
                                             not bool(item[0].get("version")), item[0]["id"]))[0]
 
 
-def profile_match(profile, version):
+def profile_match(profile, version, match_patch=True):
     if profile is None or version is None:
         return "default"
     parsed = parse_version(version)
     if profile.get("version"):
-        return "exact" if parse_version(profile["version"]) == parsed else "nearest"
+        profile_version = profile["version"]
+        if match_patch and parse_version(profile_version) == parsed:
+            return "exact"
+        if (is_major_minor_version(profile_version) and major_minor_key(profile_version) == major_minor_key(version)):
+            return "exact" if is_major_minor_version(version) and parse_version(profile_version) == parsed else "base"
+        return "nearest"
     if profile.get("minVersion") and parsed < parse_version(profile["minVersion"]):
         return "nearest"
     if profile.get("maxVersion") and parsed > parse_version(profile["maxVersion"]):

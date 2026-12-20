@@ -76,6 +76,19 @@ def test_nearest_versions_ranges_ties_and_disabled_profiles():
     assert select_profile([exact("26.11"), *ranged], "26.10")["id"] == "26.11"
 
 
+def test_patch_profiles_precede_major_version_fallback():
+    def exact(version):
+        return {"id": version, "enabled": True, "version": version}
+
+    major = exact("26.12")
+    patch = exact("26.12.4")
+    assert select_profile([major, patch], "26.12.4") is patch
+    assert select_profile([major], "26.12.4") is major
+    assert profile_match(major, "26.12.4") == "base"
+    assert select_profile([major, patch], "26.12.4", match_patch=False) is major
+    assert profile_match(major, "26.12.4", match_patch=False) == "base"
+
+
 def test_nearest_request_replay_targets_same_configuration(service, monkeypatch):
     _, client, _ = service
     profile = add_profile(client, version="26.10")

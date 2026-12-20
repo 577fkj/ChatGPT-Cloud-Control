@@ -200,9 +200,10 @@ def test_dynamic_config_preset_group_can_be_created_updated_and_removed(service)
     section = "dynamic_configs"
     rule_id = "145031277"
     feature = f"rule:{section}:{rule_id}"
-    version_file = Path(__file__).resolve().parent.parent / "rules" / "versions" / f"{version}.json"
-    source_rules = json.loads(version_file.read_text(encoding="utf-8"))["rules"]
-    loaded_rules = load_version_features(version_file.parent)[version]
+    version_directory = Path(__file__).resolve().parent.parent / "rules" / "versions"
+    source_documents = [json.loads(path.read_text(encoding="utf-8-sig")) for path in version_directory.glob("*.json")]
+    source_rules = next(document["rules"] for document in source_documents if document["version"] == version)
+    loaded_rules = load_version_features(version_directory)[version]
     assert len(loaded_rules) == len(source_rules)
     for source_rule, loaded_rule in zip(source_rules, loaded_rules):
         expected_feature = source_rule["feature"] or f"rule:{source_rule['section']}:{source_rule['id']}"
@@ -223,6 +224,15 @@ def test_dynamic_config_preset_group_can_be_created_updated_and_removed(service)
     })
     saved.raise_for_status()
     group_id = saved.json()["id"]
+    summary = client.get("/api/presets").json()
+    item = next(
+        item
+        for group in summary["local"] if group["id"] == group_id
+        for item in group["items"] if item["feature"] == feature
+    )
+    detail = next(row for row in item["versions"] if row["version"] == version)
+    assert detail["id"] == rule_id
+    assert detail["defaultValue"] == source_value
 
     configured = client.get("/api/config", params={"profileId": profile["id"]})
     configured.raise_for_status()
@@ -416,7 +426,17 @@ def test_obsolete_fetch_switch_is_removed_from_network_settings(tmp_path):
     reopened = Store(tmp_path)
     assert "fetchMissingVersionFromUpstream" not in reopened.get("network")
     assert "versionPreset" not in reopened.get("network")
+    assert reopened.get("network")["matchPatch"] is True
     reopened.db.close()
+
+
+def test_patch_matching_setting_is_persisted_and_validated(service):
+    _, client, _ = service
+    assert client.get("/api/settings").json()["matchPatch"] is True
+    saved = client.put("/api/settings", json={"matchPatch": False})
+    assert saved.status_code == 200
+    assert saved.json()["matchPatch"] is False
+    assert client.put("/api/settings", json={"matchPatch": "false"}).status_code == 400
 
 
 def test_default_config_is_used_when_fetching_is_disabled(service, monkeypatch):
