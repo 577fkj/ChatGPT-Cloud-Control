@@ -65,7 +65,7 @@ def test_bundled_version_contains_full_inventory_and_unique_features():
     assert preset_defaults({VERSION: rules}) == DEFAULT_FEATURES
     assert all(isinstance(rule["feature"], str) and isinstance(rule["name"], str)
                for rule in rules)
-    assert any(not rule["feature"] for rule in rules)
+    assert any(rule["feature"].startswith(f"version:{VERSION}:") for rule in rules)
 
 
 @pytest.mark.parametrize("version", [VERSION, VERSION + ".0"])

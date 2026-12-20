@@ -283,7 +283,7 @@ watch(
       <el-table-column prop="id" label="ID" width="135" />
       <el-table-column label="功能" min-width="250"
         ><template #default="{ row }"
-          ><span>{{ row.name || row.title || "—" }}</span
+          ><span>{{ row.featureName || row.name || row.title || "—" }}</span
           ><code v-if="row.feature" class="feature">{{ row.feature }}</code
           ><el-tag v-if="row.overridden" size="small" class="changed"
             >已修改</el-tag
@@ -328,7 +328,9 @@ watch(
             link
             type="primary"
             :loading="savingPreset === row.feature"
-            :disabled="!row.feature"
+            :disabled="
+              !row.feature || (!!savingPreset && savingPreset !== row.feature)
+            "
             @click="addPreset(row as Rule)"
             >加入预设</el-button
           ><el-button
@@ -488,9 +490,10 @@ watch(
   margin-left: 10px;
 }
 .feature {
-  margin-left: 8px;
+  display: block;
   color: var(--el-text-color-secondary);
   font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .parameter-preview {
   font-size: 12px;

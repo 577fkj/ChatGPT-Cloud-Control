@@ -163,7 +163,7 @@ async function open(row?: Profile) {
     revision.value = profile?.revision ?? 0;
     mode.value = profile?.minVersion || profile?.maxVersion ? "range" : "exact";
     jsonText.value = JSON.stringify(
-      profile?.config ?? {},
+      profile?.config ?? (await api("get", "config")),
       null,
       2
     );
@@ -292,7 +292,9 @@ onMounted(load);
             :model-value="row.preset"
             :loading="toggling === row.id"
             :disabled="!!toggling && toggling !== row.id"
-            @change="value => togglePreset(row as Profile, value as boolean)" /></template
+            @change="
+              value => togglePreset(row as Profile, value as boolean)
+            " /></template
       ></el-table-column>
       <el-table-column label="操作" width="320"
         ><template #default="{ row }"

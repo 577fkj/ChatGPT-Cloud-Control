@@ -14,17 +14,23 @@ import server.app
 from test_service import CONFIG, har
 
 
-app = create_app(Path(tempfile.mkdtemp(prefix="ab-ui-", dir=ROOT / ".scratch")))
+app = create_app(Path(tempfile.mkdtemp(prefix="ab-ui-", dir=ROOT / ".scratch")), fetch_missing_version=False)
 app.state.store.set("admin_password", "ui-test-only-password")
 app.state.store.import_har(har())
 config = copy.deepcopy(CONFIG)
 config["dynamic_configs"]["202"]["value"]["memories"] = False
+config["dynamic_configs"]["145031277"] = {
+    "name": "Codex 记忆与功能覆盖",
+    "value": {"enabled": False, "ratio": 0.25},
+}
 config["layer_configs"]["3902942138"] = {"name": "3902942138", "value": {
     "memories": True, "codex_dream_memory": True, "feature_overrides": {}}}
 app.state.store.set("config", config)
-profiles = app.state.store.get("versionConfigs")
-profiles[0]["config"] = copy.deepcopy(config)
-app.state.store.set("versionConfigs", profiles)
+app.state.store.set("versionConfigs", [{
+    "id": "ui-profile", "name": "UI test", "enabled": True, "version": "26.1212.5555",
+    "minVersion": "", "maxVersion": "", "preset": False, "revision": 1,
+    "config": copy.deepcopy(config), "overrides": [],
+}])
 app.state.store.set("network", {**app.state.store.get("network"), "proxy": "http://127.0.0.1:7890"})
 
 

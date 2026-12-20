@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import copy
 import gzip
@@ -6,6 +7,7 @@ import ssl
 import socket
 import threading
 import time
+from pathlib import Path
 
 import httpx
 import pytest
@@ -13,6 +15,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from server.app import create_app
+from server.presets import load_version_features
 from server.protocol import decode_request
 from server import upstream
 from server.store import Store
@@ -219,6 +222,110 @@ def test_preset_api_links_rule_feature_and_overrides_value(service):
 
     client.request("DELETE", "/api/presets?feature=ads").raise_for_status()
     assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is False
+
+
+def test_unmapped_dynamic_config_preset_can_be_saved_applied_and_removed(service):
+    app, client, _ = service
+    version = "26.1218.91558"
+    section = "dynamic_configs"
+    rule_id = "145031277"
+    feature = f"version:{version}:{section}:{rule_id}"
+    version_file = Path(__file__).resolve().parent.parent / "rules" / "versions" / f"{version}.json"
+    source_rules = json.loads(version_file.read_text(encoding="utf-8"))["rules"]
+    loaded_rules = load_version_features(version_file.parent)[version]
+    assert len(loaded_rules) == len(source_rules)
+    for source_rule, loaded_rule in zip(source_rules, loaded_rules):
+        expected_feature = source_rule["feature"] or (
+            f"version:{version}:{source_rule['section']}:{source_rule['id']}"
+        )
+        assert loaded_rule["feature"] == expected_feature
+
+    source_value = {"enabled": False, "ratio": 0.25}
+    preset_value = {"enabled": True, "ratio": 0.75}
+    config = copy.deepcopy(CONFIG)
+    config[section][rule_id] = {"name": "Codex 记忆与功能覆盖", "value": source_value}
+    profile = client.post("/api/version-configs", json={
+        "name": "Fallback preset", "version": version, "preset": True, "config": config,
+    }).json()
+    rules = client.get("/api/rules", params={"profileId": profile["id"], "q": rule_id}).json()["items"]
+    assert next(row for row in rules if row["id"] == rule_id)["feature"] == feature
+
+    available = client.get("/api/presets/options", params={"q": rule_id}).json()
+    option = next(group for group in available if group["feature"] == feature)
+    assert option == {
+        "feature": feature,
+        "name": "Codex 记忆与功能覆盖",
+        "version": version,
+        "section": section,
+        "id": rule_id,
+    }
+
+    saved = client.put("/api/presets", json={"feature": feature, "value": preset_value})
+    saved.raise_for_status()
+    assert not any(
+        group["feature"] == feature
+        for group in client.get("/api/presets/options", params={"q": rule_id}).json()
+    )
+    for invalid_value in (True, ["wrong type"], "wrong type"):
+        assert client.put("/api/presets", json={"feature": feature, "value": invalid_value}).status_code == 400
+
+    configured = client.get("/api/config", params={"profileId": profile["id"]})
+    configured.raise_for_status()
+    assert configured.json()[section][rule_id]["value"] == preset_value
+    initialized = client.post("/v1/initialize", json={"user": {"appVersion": version}})
+    initialized.raise_for_status()
+    assert initialized.json()[section][rule_id]["value"] == preset_value
+    preset_value = {"enabled": False, "ratio": 0.9}
+    client.put("/api/presets", json={"feature": feature, "value": preset_value}).raise_for_status()
+    assert client.get("/api/config", params={"profileId": profile["id"]}).json()[section][rule_id]["value"] == preset_value
+
+    client.request("DELETE", "/api/presets", params={"feature": feature}).raise_for_status()
+    configured = client.get("/api/config", params={"profileId": profile["id"]})
+    assert configured.json()[section][rule_id]["value"] == source_value
+    initialized = client.post("/v1/initialize", json={"user": {"appVersion": version}})
+    assert initialized.json()[section][rule_id]["value"] == source_value
+    assert any(
+        group["feature"] == feature
+        for group in client.get("/api/presets/options", params={"q": rule_id}).json()
+    )
+
+
+def test_concurrent_missing_version_fetches_apply_unmapped_dynamic_preset(service, monkeypatch):
+    app, client, _ = service
+    version = "26.1218.91558"
+    section = "dynamic_configs"
+    rule_id = "145031277"
+    feature = f"version:{version}:{section}:{rule_id}"
+    preset_value = {"enabled": True, "ratio": 0.75}
+    client.put("/api/presets", json={"feature": feature, "value": preset_value}).raise_for_status()
+
+    upstream_config = copy.deepcopy(CONFIG)
+    upstream_config[section][rule_id] = {
+        "name": "Codex 记忆与功能覆盖", "value": {"enabled": False, "ratio": 0.25},
+    }
+    app.state.fetch_missing_version = True
+    async def fetch(record, settings):
+        await asyncio.sleep(0)
+        return copy.deepcopy(upstream_config)
+
+    monkeypatch.setattr("server.app.replay", fetch)
+
+    async def initialize_concurrently():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+        ) as async_client:
+            request = {"user": {"appVersion": version}}
+            return await asyncio.gather(
+                async_client.post("/v1/initialize", json=request),
+                async_client.post("/v1/initialize", json=request),
+            )
+
+    responses = asyncio.run(initialize_concurrently())
+    assert all(response.status_code == 200 for response in responses)
+    assert all(response.json()[section][rule_id]["value"] == preset_value for response in responses)
+    profiles = [profile for profile in app.state.store.get("versionConfigs") if profile["version"] == version]
+    assert len(profiles) == 1
+    assert {response.headers["X-AB-Config-Profile"] for response in responses} == {profiles[0]["id"]}
 
 
 def test_upstream_config_layers_preset_at_read_time(tmp_path):

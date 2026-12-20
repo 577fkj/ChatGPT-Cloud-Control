@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from .certificates import ensure_certificates, regenerate_certificates
 from .comparison import compare_config, select_config
 from .presets import (apply_version_preset, effective_presets, load_version_features,
-                      preset_summary, rules_for_version)
+                      preset_options, preset_summary, rules_for_version)
 from .network_errors import format_network_failure, network_failure_details
 from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
@@ -255,11 +255,14 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
                 if decoded.get("hash", "djb2") != upstream_config.get("hash_used", "djb2"):
                     raise ValueError("上游配置名称格式与客户端请求不匹配")
                 if version is not None:
-                    store.set("versionConfigs", store.get("versionConfigs", []) + [{
-                        "id": secrets.token_urlsafe(10), "name": f"版本 {version}", "enabled": True,
-                        "version": version_key(version), "minVersion": "", "maxVersion": "", "revision": 1,
-                        "config": upstream_config, "overrides": [], "source": "upstream", "preset": True
-                    }])
+                    profiles = store.get("versionConfigs", [])
+                    if not any(item.get("version") and version_key(item["version"]) == version_key(version)
+                               for item in profiles):
+                        store.set("versionConfigs", profiles + [{
+                            "id": secrets.token_urlsafe(10), "name": f"版本 {version}", "enabled": True,
+                            "version": version_key(version), "minVersion": "", "maxVersion": "", "revision": 1,
+                            "config": upstream_config, "overrides": [], "source": "upstream", "preset": True
+                        }])
                     profile = select_profile(store.get("versionConfigs", []), version)
                 config = (effective_config(profile) if profile else
                           apply_version_preset(upstream_config, version, store.get("catalog", catalog),
@@ -299,6 +302,10 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     @app.get("/api/presets")
     async def presets():
         return preset_summary(version_features, store.get("presets", {}))
+
+    @app.get("/api/presets/options")
+    async def preset_options_api(q: str = ""):
+        return preset_options(version_features, store.get("presets", {}), q)
 
     @app.put("/api/presets")
     async def save_preset(request: Request):

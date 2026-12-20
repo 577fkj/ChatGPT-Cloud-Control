@@ -51,11 +51,19 @@ export type PresetGroup = {
   name: string;
   value: any;
   overridden: boolean;
+  builtin: boolean;
   items: PresetItem[];
 };
 export type PresetSummary = {
   shared: PresetGroup[];
   versions: { version: string; features: PresetGroup[] }[];
+};
+export type PresetOption = {
+  feature: string;
+  name: string;
+  version: string;
+  section: string;
+  id: string;
 };
 export type ReviewItem = {
   section: string;

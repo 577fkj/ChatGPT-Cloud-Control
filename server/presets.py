@@ -28,11 +28,11 @@ def load_version_features(directory):
                 raise ValueError("版本配置规则需要有效的 section、id 和 feature")
             if not isinstance(rule.get("name"), str):
                 raise ValueError("版本配置规则的 name 必须为字符串")
-            if rule["feature"]:
-                if rule["feature"] in features:
-                    raise ValueError("版本配置规则的 feature 不能重复")
-                features.add(rule["feature"])
-            elif "default" in rule:
+            feature = rule["feature"] or f"version:{key}:{rule['section']}:{rule['id']}"
+            if feature in features:
+                raise ValueError("版本配置规则的 feature 不能重复")
+            features.add(feature)
+            if not rule["feature"] and "default" in rule:
                 raise ValueError("没有 feature 的规则不能配置默认值")
             if "default" in rule:
                 if rule["section"] == "feature_gates" and type(rule["default"]) is not bool:
@@ -40,8 +40,8 @@ def load_version_features(directory):
                 if rule["section"] != "feature_gates" and not isinstance(rule["default"], dict):
                     raise ValueError("配置项的默认内容必须为对象")
                 json.dumps(rule["default"], allow_nan=False)
-            selected.append({field: rule[field] for field in ("section", "id", "feature", "name", "default")
-                             if field in rule})
+            selected.append({"section": rule["section"], "id": rule["id"], "feature": feature,
+                             "name": rule["name"]} | ({"default": rule["default"]} if "default" in rule else {}))
         versions[key] = selected
     return versions
 
@@ -102,21 +102,23 @@ def preset_summary(version_features, overrides):
             if not rule["feature"]:
                 continue
             entry = features.setdefault(rule["feature"], {
-                "feature": rule["feature"], "name": "", "default": None, "items": [],
+                "feature": rule["feature"], "name": "", "default": None, "hasDefault": False, "items": [],
             })
             if not entry["name"] and rule.get("name"):
                 entry["name"] = rule["name"]
             if "default" in rule:
                 entry["default"] = rule["default"]
+                entry["hasDefault"] = True
             entry["items"].append({"version": version, "section": rule["section"], "id": rule["id"],
                                    "name": rule.get("name", "")})
     shared, versions = [], {}
     for feature, entry in features.items():
-        if entry["default"] is None and feature not in overrides:
-            continue
         group = {"feature": feature, "name": entry["name"],
                  "value": overrides[feature] if feature in overrides else entry["default"],
-                 "overridden": feature in overrides, "items": entry["items"]}
+                 "overridden": feature in overrides, "builtin": entry["hasDefault"],
+                 "items": entry["items"]}
+        if not entry["hasDefault"] and feature not in overrides:
+            continue
         if len({item["version"] for item in entry["items"]}) > 1:
             shared.append(group)
         else:
@@ -125,3 +127,21 @@ def preset_summary(version_features, overrides):
             "versions": [{"version": version, "features": items}
                          for version, items in sorted(versions.items(), key=lambda item: version_order(item[0]),
                                                       reverse=True)]}
+
+
+def preset_options(version_features, overrides, query):
+    query = query.strip().casefold()
+    if not query:
+        return []
+    default_features = {rule["feature"] for rules in version_features.values()
+                        for rule in rules if "default" in rule}
+    options = {}
+    for version, rules in version_features.items():
+        for rule in rules:
+            feature = rule["feature"]
+            if feature in default_features or feature in overrides or feature in options:
+                continue
+            options[feature] = {"feature": feature, "name": rule["name"], "version": version,
+                                "section": rule["section"], "id": rule["id"]}
+    return [option for option in options.values()
+            if query in " ".join(str(value) for value in option.values()).casefold()][:100]
