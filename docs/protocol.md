@@ -44,8 +44,14 @@ HAR 的响应内容已经是 JSON。响应头记录的 Brotli 压缩由抓包工
 | `codex_desktop_cloud_previews` | 控制云端预览注册；该路径还包含 Windows 平台限制 |
 | `chatgpt_client_sessions` | 从 `enabled` 参数更新桌面客户端会话状态 |
 | `codex_feature_overrides_exp_layer` | 对应层配置 `3902942138`，读取实验分配与显式参数，决定本地记忆和记忆整理配置 |
+| `debug_skydive_composer` | 功能开关 `1240807495` 控制 Debug 设置中的 Skydive 调试入口 |
+| `isGpuTearingDebugEnabled` | 功能开关 `2423536643` 控制生产构建中的 Debug 设置页 |
+| `experimental_features` | 功能开关 `2106641128` 控制试验性功能选项列表 |
+| `isComputerUseGateEnabled` | 功能开关 `1506311413` 控制电脑操控功能的可用性 |
 
 响应中的记忆配置对象还包含 `feature_overrides`、`memories` 和 `codex_dream_memory`。语音听写配置保留模型名称、语音活动检测阈值、缓冲区和平台开关。运行时与插件分发配置保留版本、平台与下载地址。这些含义依据明文参数和客户端调用整理。
+
+电脑操控的始终允许应用名单由本机 `computerUseSettings` 服务保存；上述远端功能开关不会设置该名单。
 
 ## 数字 ID 的客户端引用
 
@@ -71,7 +77,7 @@ HAR 的响应内容已经是 JSON。响应头记录的 Brotli 压缩由抓包工
 
 缺少指定版本配置时，服务从上游获取并保存该版本的原始响应；获取失败时采用最近的启用版本。没有对应版本条目映射时，预设使用最近版本的版本文件。返回配置时依次叠加原始配置、预设覆盖和手动覆盖：手动条目优先于预设条目，预设条目优先于原始条目。每个版本可单独启用或停用预设覆盖；已有数据库中的手动配置保持原值。
 
-`rules/versions/<版本号>.json` 保存该版本从源码解析出的全部规则 ID、功能中文名和手工分析后填写的唯一 feature。未分析的 feature 留空；需要预设的条目直接写 `default`。填写的 feature 按 feature 跨版本关联；没有填写 feature 的规则使用版本、规则类型和 ID 生成版本专属预设键。预设页面支持新增、编辑和恢复默认预设，也可查看规则对应的版本与 ID。云控规则页可将当前条目加入预设。
+`rules/versions/<版本号>.json` 保存该版本从源码解析出的全部规则 ID、功能中文名和手工分析后填写的唯一 feature。未分析的 feature 留空；版本专属默认值可写入 `default`，跨版本内置默认值由 `server/presets.py` 中的 `BUILTIN_PRESETS` 管理。填写的 feature 按 feature 跨版本关联；没有填写 feature 的规则使用版本、规则类型和 ID 生成版本专属预设键。预设页面支持新增、编辑和恢复默认预设，也可查看规则对应的版本与 ID。云控规则页可将当前条目加入预设。
 
 客户端版本读取 `user.appVersion`，缺少时读取 `statsigMetadata.appVersion`。版本由最多六段数字组成，按数字比较，末尾零不影响匹配。启用的指定版本配置优先于版本范围，范围包含边界。缺少指定版本且上游获取失败时，按数字分段计算到版本或范围边界的距离，采用最近的启用配置；距离相同时优先较新版本，同一边界优先指定版本。没有任何启用配置时返回数据库中的默认配置；数据库中没有配置时返回 503。启用的版本范围不能重叠。
 

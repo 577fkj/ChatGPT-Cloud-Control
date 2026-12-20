@@ -22,6 +22,10 @@ DEFAULT_FEATURES = {
     "background_paginated_rollout_migration": True,
     "multi_agent_mode": True,
     "api_key_model_discovery": True,
+    "isGpuTearingDebugEnabled": True,
+    "debug_skydive_composer": True,
+    "experimental_features": True,
+    "isComputerUseGateEnabled": True,
 }
 FEATURE_IDS = {
     "update_required": ["2929582856"],
@@ -36,6 +40,10 @@ FEATURE_IDS = {
     "background_paginated_rollout_migration": ["218512289"],
     "multi_agent_mode": ["1186680773"],
     "api_key_model_discovery": ["3599582195"],
+    "isGpuTearingDebugEnabled": ["2423536643"],
+    "debug_skydive_composer": ["1240807495"],
+    "experimental_features": ["2106641128"],
+    "isComputerUseGateEnabled": ["1506311413"],
 }
 
 
@@ -65,6 +73,8 @@ def test_bundled_version_contains_full_inventory_and_unique_features():
     assert preset_defaults({VERSION: rules}) == DEFAULT_FEATURES
     assert all(isinstance(rule["feature"], str) and isinstance(rule["name"], str)
                for rule in rules)
+    assert all("default" not in rule for rule in rules
+               if rule["id"] in {"1240807495", "1506311413", "2106641128", "2423536643"})
     assert any(rule["feature"].startswith("rule:") for rule in rules)
 
 
@@ -92,6 +102,10 @@ def test_version_preset_overwrites_cloud_values(version):
     for feature, ids in FEATURE_IDS.items():
         for rule_id in ids:
             assert result["feature_gates"][rule_id]["value"] is presets[feature]
+    assert result["feature_gates"]["2423536643"]["value"] is True
+    assert result["feature_gates"]["1240807495"]["value"] is True
+    assert result["feature_gates"]["2106641128"]["value"] is True
+    assert result["feature_gates"]["1506311413"]["value"] is True
     assert result["dynamic_configs"]["202"]["value"] == {
         "telemetry_enabled": False, "experiment_enabled": True, "debugger_preview_enabled": True,
         "test_dummy": True, "suppress_ads": True, "ads": {"enabled": False},

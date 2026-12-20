@@ -7,6 +7,14 @@ from .protocol import SECTIONS
 from .versions import parse_version, version_key, version_order
 
 
+BUILTIN_PRESETS = {
+    "isGpuTearingDebugEnabled": True,
+    "debug_skydive_composer": True,
+    "experimental_features": True,
+    "isComputerUseGateEnabled": True,
+}
+
+
 def load_version_features(directory):
     versions = {}
     for path in sorted(Path(directory).glob("*.json")):
@@ -63,7 +71,7 @@ def preset_defaults(version_features):
             if not rule["feature"] or "default" not in rule:
                 continue
             defaults[rule["feature"]] = rule["default"]
-    return defaults
+    return {**defaults, **BUILTIN_PRESETS}
 
 
 def effective_presets(version_features, overrides):
