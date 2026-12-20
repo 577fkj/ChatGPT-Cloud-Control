@@ -32,7 +32,6 @@ export type Network = {
   upstreamIp: string;
   githubRepo: string;
   githubBranch: string;
-  githubPath: string;
   githubTokenSet?: boolean;
 };
 export type JsonRule = {
@@ -40,29 +39,24 @@ export type JsonRule = {
   descriptions: Record<string, string>;
   revision: number;
 };
-export type PresetItem = {
-  version: string;
+export type PresetGroupItem = {
+  feature: string;
+  name: string;
   section: string;
   id: string;
-  name: string;
+  value: any;
+  enabled: boolean;
 };
 export type PresetGroup = {
-  feature: string;
+  id: string;
   name: string;
-  value: any;
-  overridden: boolean;
-  builtin: boolean;
-  items: PresetItem[];
+  enabled: boolean;
+  source: "cloud" | "local";
+  items: PresetGroupItem[];
 };
 export type PresetSummary = {
-  shared: PresetGroup[];
-  versions: { version: string; features: PresetGroup[] }[];
-};
-export type PresetOption = {
-  feature: string;
-  name: string;
-  section: string;
-  id: string;
+  cloud: PresetGroup[];
+  local: PresetGroup[];
 };
 export type ReviewItem = {
   section: string;

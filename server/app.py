@@ -14,14 +14,14 @@ from fastapi.responses import JSONResponse, Response
 
 from .certificates import ensure_certificates, regenerate_certificates
 from .comparison import compare_config, select_config
-from .presets import (apply_version_preset, effective_presets, load_version_features,
-                      preset_feature_aliases, preset_options, preset_summary, rules_for_version)
+from .presets import (apply_version_preset, load_preset_document, load_version_features,
+                      preset_group_summary, rules_for_version, validate_preset_document)
 from .network_errors import format_network_failure, network_failure_details
 from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
-from .rules import load_catalog, rule_rows
+from .rules import rule_rows
 from .store import Store
-from .upstream import github_catalog, replay, validate_network
+from .upstream import github_presets, replay, validate_network
 from .versions import (
     client_version,
     parse_version,
@@ -30,6 +30,7 @@ from .versions import (
     select_profile,
     validate_profile,
     version_key,
+    version_order,
 )
 from .version_backups import export_profiles, import_profiles
 
@@ -39,27 +40,32 @@ ROOT = Path(__file__).resolve().parent.parent
 def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     store = Store(data_dir)
     certificates = ensure_certificates(data_dir / "certificates")
-    catalog = load_catalog(ROOT / "rules" / "catalog.json")
     version_features = load_version_features(ROOT / "rules" / "versions")
-    preset_aliases = preset_feature_aliases(version_features)
-    store.migrate_presets(preset_aliases)
-    analysis = json.loads((ROOT / "rules" / "client-analysis.json").read_text(encoding="utf-8"))
+    builtin_presets = load_preset_document(ROOT / "rules" / "presets.json", version_features)
+    if store.get("cloudPresets") is None:
+        store.set("cloudPresets", builtin_presets)
+    if store.get("localPresets") is None:
+        store.set("localPresets", {"schemaVersion": 1, "version": "local", "groups": []})
+    default_version = max(version_features, key=version_order)
+    default_rules = version_features[default_version]
     store.prune_synced_profiles()
     if store.get("config") is not None:
-        store.migrate_version_rules(analysis["clientVersion"])
+        store.migrate_version_rules(default_version)
     sessions, attempts, pending_review = {}, {}, {}
     preset_cache = {}
 
     async def check_rules(apply=False):
         settings = store.get("network")
-        remote = await github_catalog(settings)
-        current = store.get("catalog", catalog)
-        status = {"checkedAt": time.time(), "currentVersion": current["version"],
-                  "remoteVersion": remote["version"],
-                  "available": remote["version"] != current["version"], "error": None}
+        remote_presets = await github_presets(settings, version_features, builtin_presets)
+        current_presets = store.get("cloudPresets", builtin_presets)
+        status = {"checkedAt": time.time(), "currentVersion": current_presets["version"],
+                  "remoteVersion": remote_presets["version"],
+                  "presetVersion": current_presets["version"],
+                  "remotePresetVersion": remote_presets["version"],
+                  "available": remote_presets["version"] != current_presets["version"], "error": None}
         if apply:
-            store.set("catalog", remote)
-            status.update(currentVersion=remote["version"], available=False)
+            store.set_preset_groups("cloud", remote_presets)
+            status.update(currentVersion=remote_presets["version"], presetVersion=remote_presets["version"], available=False)
         store.set("ruleUpdate", status)
         return status
 
@@ -92,18 +98,25 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     app.state.fetch_missing_version = fetch_missing_version
     certificate_lock = asyncio.Lock()
 
+    def preset_documents():
+        return {
+            "cloud": store.get("cloudPresets", builtin_presets),
+            "local": store.get("localPresets", {"schemaVersion": 1, "version": "local", "groups": []}),
+        }
+
+    def profile_rules(profile):
+        return (rules_for_version(version_features, profile.get("version")) or default_rules) if profile else default_rules
+
     def effective_config(profile):
         if profile is None:
             return store.get("config") or {}
         if not profile.get("preset", profile.get("source") == "upstream"):
             return profile["config"]
-        catalog_state = store.get("catalog", catalog)
-        key = (profile["id"], profile["revision"], catalog_state["version"], store.get("presetRevision", 0))
+        key = (profile["id"], profile["revision"], store.get("presetRevision", 0))
         cached = preset_cache.get(key)
         if cached is None:
-            presets = effective_presets(version_features, store.get("presets", {}))
-            cached = apply_version_preset(profile["config"], profile.get("version"), catalog_state,
-                                          version_features, presets)
+            cached = apply_version_preset(profile["config"], profile.get("version"), version_features,
+                                          preset_documents(), store.get("presetGroupState", {}))
             for stale in [item for item in preset_cache if item[0] == profile["id"] and item != key]:
                 preset_cache.pop(stale, None)
             preset_cache[key] = cached
@@ -124,7 +137,8 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
                 "clientVersion": pending.get("clientVersion"),
                 "cloudTime": pending["config"].get("time"),
                 "cloudCounts": {section: len(pending["config"][section]) for section in SECTIONS},
-                **compare_config(config, profile.get("overrides", []) if profile else store.overrides(), pending["config"], store.get("catalog", catalog))}
+                **compare_config(config, profile.get("overrides", []) if profile else store.overrides(),
+                                 pending["config"], profile_rules(profile))}
 
     @app.middleware("http")
     async def access(request, call_next):
@@ -267,9 +281,9 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
                         }])
                     profile = select_profile(store.get("versionConfigs", []), version)
                 config = (effective_config(profile) if profile else
-                          apply_version_preset(upstream_config, version, store.get("catalog", catalog),
-                                               version_features, effective_presets(version_features,
-                                                                                   store.get("presets", {}))))
+                          apply_version_preset(upstream_config, version, version_features,
+                                               preset_documents(),
+                                               store.get("presetGroupState", {})))
                 match = profile_match(profile, version) if profile else "upstream"
                 fetched_from_upstream = True
             except (httpx.HTTPError, OSError, ValueError) as error:
@@ -299,42 +313,140 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
         return {"counts": {section: len(config.get(section, {})) for section in SECTIONS},
                 "requests": len(store.requests()), "overrides": len(store.overrides()), "configTime": config.get("time"),
                 "certificate": {k: certificates[k] for k in ("expires", "caExpires")},
-                "catalogVersion": store.get("catalog", catalog)["version"], "update": store.get("ruleUpdate", {})}
+                "presetVersion": store.get("cloudPresets", builtin_presets)["version"],
+                "update": store.get("ruleUpdate", {})}
 
     @app.get("/api/presets")
     async def presets():
-        return preset_summary(version_features, store.get("presets", {}))
+        return preset_group_summary(preset_documents(), store.get("presetGroupState", {}), version_features)
 
-    @app.get("/api/presets/options")
-    async def preset_options_api(q: str = ""):
-        return preset_options(version_features, store.get("presets", {}), q)
+    @app.get("/api/presets/export")
+    async def export_presets(source: str = "local", group_id: str = ""):
+        if source not in ("cloud", "local"):
+            raise ValueError("预设来源无效")
+        document = preset_documents()[source]
+        empty_source = "local" if source == "cloud" else "cloud"
+        groups = preset_group_summary(
+            {source: document, empty_source: {"schemaVersion": 1, "version": "", "groups": []}},
+            store.get("presetGroupState", {}),
+            version_features,
+        )[source]
+        if group_id:
+            groups = [group for group in groups if group["id"] == group_id]
+            if not groups:
+                raise HTTPException(404, "预设分组不存在")
+        exported = {"schemaVersion": 1, "version": document["version"], "groups": [{
+            "id": group["id"], "name": group["name"], "enabled": group["enabled"],
+            "items": [{key: item[key] for key in ("feature", "value", "enabled")} for item in group["items"]],
+        } for group in groups]}
+        filename = f"preset-{group_id}.json" if group_id else f"presets-{source}.json"
+        return JSONResponse(exported, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
-    @app.put("/api/presets")
-    async def save_preset(request: Request):
+    @app.post("/api/presets/import")
+    async def import_presets(request: Request):
         value = await payload(request)
-        feature = value.get("feature")
-        if not isinstance(feature, str) or not feature:
-            raise ValueError("feature 不能为空")
-        feature = preset_aliases.get(feature, (feature, ""))[0]
-        rules = [rule for rows in version_features.values() for rule in rows if rule["feature"] == feature]
-        if not rules:
-            raise ValueError("feature 不存在")
-        preset_value = value.get("value")
-        for rule in rules:
-            if rule["section"] == "feature_gates" and type(preset_value) is not bool:
-                raise ValueError("功能开关的预设内容必须为布尔值")
-            if rule["section"] != "feature_gates" and not isinstance(preset_value, dict):
-                raise ValueError("配置项的预设内容必须为对象")
-        json.dumps(preset_value, allow_nan=False)
-        store.set_preset(feature, preset_value)
+        raw = value.get("document")
+        try:
+            document = json.loads(raw) if isinstance(raw, str) else raw
+        except (TypeError, json.JSONDecodeError) as error:
+            raise ValueError("预设 JSON 格式无效") from error
+        document = validate_preset_document(document, version_features)
+        mode = value.get("mode", "add")
+        if mode not in ("add", "replace"):
+            raise ValueError("导入方式无效")
+        current = store.get("localPresets", {"schemaVersion": 1, "version": "local", "groups": []})
+        if mode == "replace":
+            groups = document["groups"]
+            states = store.get("presetGroupState", {"cloud": {}, "local": {}})
+            states["local"] = {}
+            store.set("presetGroupState", states)
+        else:
+            current_ids = {group["id"] for group in current["groups"]}
+            if any(group["id"] in current_ids for group in document["groups"]):
+                raise ValueError("分组 ID 已存在，请使用替换导入")
+            groups = current["groups"] + document["groups"]
+        store.set_preset_groups("local", {"schemaVersion": 1, "version": "local", "groups": groups})
+        return {"imported": len(document["groups"])}
+
+    @app.post("/api/preset-groups")
+    async def create_preset_group(request: Request):
+        value = await payload(request)
+        name = value.get("name")
+        if not isinstance(name, str):
+            raise ValueError("预设分组名称不能为空")
+        current = store.get("localPresets", {"schemaVersion": 1, "version": "local", "groups": []})
+        group = {"id": secrets.token_urlsafe(12), "name": name.strip(), "enabled": True,
+                 "items": value.get("items", [])}
+        updated = {**current, "groups": [*current["groups"], group]}
+        validate_preset_document(updated, version_features)
+        store.set_preset_groups("local", updated)
+        return group
+
+    @app.put("/api/preset-groups/local/{group_id}/items")
+    async def add_preset_group_items(group_id: str, request: Request):
+        value = await payload(request)
+        document = store.get("localPresets", {"schemaVersion": 1, "version": "local", "groups": []})
+        group = next((item for item in document["groups"] if item["id"] == group_id), None)
+        if group is None:
+            raise HTTPException(404, "本地预设分组不存在")
+        items = value.get("items")
+        if not isinstance(items, list):
+            raise ValueError("items 必须为数组")
+        merged = {item["feature"]: item for item in group["items"]}
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("feature"), str):
+                raise ValueError("预设条目格式无效")
+            merged[item["feature"]] = item
+        group["items"] = list(merged.values())
+        validate_preset_document(document, version_features)
+        store.set_preset_groups("local", document)
+        return {"saved": True, "count": len(items)}
+
+    @app.put("/api/preset-groups/{source}/{group_id}")
+    async def set_preset_group(source: str, group_id: str, request: Request):
+        if source not in ("cloud", "local"):
+            raise ValueError("预设来源无效")
+        value = await payload(request)
+        if type(value.get("enabled")) is not bool:
+            raise ValueError("enabled 必须为布尔值")
+        document = store.get("cloudPresets" if source == "cloud" else "localPresets",
+                             builtin_presets if source == "cloud" else {"schemaVersion": 1, "version": "local", "groups": []})
+        if not any(group["id"] == group_id for group in document["groups"]):
+            raise HTTPException(404, "预设分组不存在")
+        states = store.get("presetGroupState", {"cloud": {}, "local": {}})
+        state = states.get(source, {}).get(group_id, {})
+        state["enabled"] = value["enabled"]
+        store.set_preset_group_state(source, group_id, state)
         return {"saved": True}
 
-    @app.delete("/api/presets")
-    async def remove_preset(feature: str = ""):
-        if not feature:
-            raise ValueError("feature 不能为空")
-        feature = preset_aliases.get(feature, (feature, ""))[0]
-        store.remove_preset(feature)
+    @app.put("/api/preset-groups/{source}/{group_id}/items/{feature}")
+    async def set_preset_group_item(source: str, group_id: str, feature: str, request: Request):
+        if source not in ("cloud", "local"):
+            raise ValueError("预设来源无效")
+        value = await payload(request)
+        if type(value.get("enabled")) is not bool:
+            raise ValueError("enabled 必须为布尔值")
+        document = store.get("cloudPresets" if source == "cloud" else "localPresets",
+                             builtin_presets if source == "cloud" else {"schemaVersion": 1, "version": "local", "groups": []})
+        group = next((item for item in document["groups"] if item["id"] == group_id), None)
+        if group is None or not any(item["feature"] == feature for item in group["items"]):
+            raise HTTPException(404, "预设条目不存在")
+        states = store.get("presetGroupState", {"cloud": {}, "local": {}})
+        state = states.get(source, {}).get(group_id, {})
+        state.setdefault("items", {})[feature] = value["enabled"]
+        store.set_preset_group_state(source, group_id, state)
+        return {"saved": True}
+
+    @app.delete("/api/preset-groups/local/{group_id}")
+    async def remove_preset_group(group_id: str):
+        document = store.get("localPresets", {"schemaVersion": 1, "version": "local", "groups": []})
+        groups = [group for group in document["groups"] if group["id"] != group_id]
+        if len(groups) == len(document["groups"]):
+            raise HTTPException(404, "本地预设分组不存在")
+        store.set_preset_groups("local", {**document, "groups": groups})
+        states = store.get("presetGroupState", {"cloud": {}, "local": {}})
+        states.get("local", {}).pop(group_id, None)
+        store.set("presetGroupState", states)
         return {"removed": True}
 
     @app.get("/api/requests")
@@ -558,7 +670,9 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
         config, overrides, revision = configuration(profile_id)
         document = apply_overrides(config, overrides)
         return {"document": document, "revision": revision,
-                "descriptions": config_descriptions(document, store.get("catalog", catalog))}
+                "descriptions": config_descriptions(document, profile_rules(
+                    get_version_config(profile_id) if profile_id != "default" else None
+                ))}
 
     @app.get("/api/config/json")
     async def get_configuration_json(profileId: str):
@@ -585,10 +699,11 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
 
     @app.get("/api/rules/export")
     async def export_rules(profileId: str = "default"):
-        current = store.get("catalog", catalog)
         config, overrides, _ = configuration(profileId)
-        return JSONResponse({"schemaVersion": 1, "version": current["version"],
-                            "rules": rule_rows(config, overrides, current)},
+        rules = profile_rules(get_version_config(profileId) if profileId != "default" else None)
+        return JSONResponse({"schemaVersion": 1, "version": profileId == "default" and default_version or
+                            get_version_config(profileId).get("version", "local"),
+                            "rules": rule_rows(config, overrides, rules)},
                             headers={"Content-Disposition": 'attachment; filename="rules.json"'})
 
     @app.get("/api/rules")
@@ -597,16 +712,9 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
         if page < 1 or not 1 <= limit <= 200 or section and section not in SECTIONS:
             raise ValueError("分页或规则类型无效")
         config, overrides, revision = configuration(profileId)
-        rows = rule_rows(config, overrides, store.get("catalog", catalog))
-        features = {}
-        if profileId != "default":
-            profile = get_version_config(profileId)
-            features = {(rule["section"], rule["id"]): rule
-                        for rule in rules_for_version(version_features, profile.get("version"))}
-        for row in rows:
-            info = features.get((row["section"], row["id"]), {})
-            row["feature"] = info.get("feature", "")
-            row["featureName"] = info.get("name", "")
+        rows = rule_rows(config, overrides, profile_rules(
+            get_version_config(profileId) if profileId != "default" else None
+        ))
         rows = [r for r in rows if (not section or r["section"] == section) and (not overridden or r["overridden"])
                 and (not parsed or r["confidence"] != "unresolved")]
         if q:
@@ -632,7 +740,7 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
         row = apply_overrides(store.get("config", {}), store.overrides()).get(section, {}).get(rule_id) if section in SECTIONS else None
         if row is None:
             raise HTTPException(404, "规则不存在")
-        info = next((row for row in store.get("catalog", catalog)["rules"]
+        info = next((row for row in default_rules
                      if row["section"] == section and row["id"] == rule_id), {})
         return {"document": row, "revision": store.get("configRevision", 0), "descriptions": field_descriptions(row, info)}
 
@@ -697,7 +805,7 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
         store.set("network", network)
         return public_network(network)
 
-    @app.post("/api/rules/check-update")
+    @app.post("/api/presets/check-update")
     async def check_update(request: Request):
         value = await payload(request)
         try:

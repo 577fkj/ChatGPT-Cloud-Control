@@ -10,13 +10,13 @@ import httpx
 
 from .protocol import validate_config, validate_upstream_url
 from .network_errors import NetworkDiagnostics, NetworkFailure
-from .rules import validate_catalog
+from .presets import validate_preset_document
 
 MAX_RESPONSE = 32 * 1024 * 1024
 
 
 def validate_network(settings):
-    for key in ("proxy", "upstreamIp", "githubRepo", "githubBranch", "githubPath", "githubToken"):
+    for key in ("proxy", "upstreamIp", "githubRepo", "githubBranch", "githubToken"):
         if key in settings and not isinstance(settings[key], str):
             raise ValueError(f"{key} 必须为字符串")
     proxy = settings.get("proxy", "").strip()
@@ -33,16 +33,13 @@ def validate_network(settings):
     if repo and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("GitHub 仓库格式为 owner/repo")
     branch = settings.get("githubBranch", "main")
-    path = settings.get("githubPath", "rules/catalog.json")
     if not re.fullmatch(r"[A-Za-z0-9_./-]+", branch) or ".." in branch.split("/"):
         raise ValueError("GitHub 分支格式无效")
-    if not re.fullmatch(r"[A-Za-z0-9_./-]+", path) or ".." in path.split("/") or path.startswith("/"):
-        raise ValueError("GitHub 文件路径无效")
     token = settings.get("githubToken", "").strip()
     if len(token) > 512 or any(character.isspace() for character in token):
         raise ValueError("GitHub Token 格式无效")
     return {"proxy": proxy, "upstreamIp": address, "githubRepo": repo,
-            "githubBranch": branch, "githubPath": path, "githubToken": token}
+            "githubBranch": branch, "githubToken": token}
 
 
 async def read_json(client, method, url, diagnostics=None, **kwargs):
@@ -117,11 +114,11 @@ async def replay(record, settings):
     except (httpx.HTTPError, OSError, ValueError) as error:
         raise NetworkFailure(diagnostics.describe(error)) from error
 
-async def github_catalog(settings):
+async def github_presets(settings, version_features, fallback=None):
     settings = validate_network(settings)
     if not settings["githubRepo"]:
         raise ValueError("请先设置 GitHub 仓库")
-    url = f"https://api.github.com/repos/{settings['githubRepo']}/contents/{quote(settings['githubPath'], safe='/')}"
+    url = f"https://api.github.com/repos/{settings['githubRepo']}/contents/rules/presets.json"
     headers = {"Accept": "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28"}
     if settings["githubToken"]:
         headers["Authorization"] = "Bearer " + settings["githubToken"]
@@ -129,9 +126,12 @@ async def github_catalog(settings):
     try:
         async with httpx.AsyncClient(proxy=settings["proxy"] or None, trust_env=False, timeout=30,
                                      follow_redirects=False, verify=ssl.create_default_context()) as client:
-            result = await read_json(client, "GET", url, diagnostics=diagnostics, params={"ref": settings["githubBranch"]},
-                                     headers=headers, extensions={"trace": diagnostics.trace})
+            result = await read_json(client, "GET", url, diagnostics=diagnostics,
+                                     params={"ref": settings["githubBranch"]}, headers=headers,
+                                     extensions={"trace": diagnostics.trace})
         diagnostics.stage = "validate"
-        return validate_catalog(result)
+        return validate_preset_document(result, version_features)
     except (httpx.HTTPError, OSError, ValueError) as error:
+        if diagnostics.status_code == 404 and fallback is not None:
+            return fallback
         raise NetworkFailure(diagnostics.describe(error)) from error

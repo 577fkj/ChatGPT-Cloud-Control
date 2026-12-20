@@ -57,10 +57,10 @@ def field_descriptions(document, info=None, response=False):
     return descriptions
 
 
-def config_descriptions(config, catalog):
+def config_descriptions(config, rules):
     descriptions = field_descriptions({key: value for key, value in config.items()
                                       if key not in ("feature_gates", "dynamic_configs", "layer_configs")}, response=True)
-    metadata = {(row["section"], row["id"]): row for row in catalog["rules"]}
+    metadata = {(row["section"], row["id"]): row for row in rules}
     for section in ("feature_gates", "dynamic_configs", "layer_configs"):
         descriptions[json.dumps([section], separators=(",", ":"))] = RESPONSE_FIELDS[section]
         for rule_id, row in config.get(section, {}).items():

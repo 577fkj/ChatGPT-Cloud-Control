@@ -1,18 +1,82 @@
 import copy
 import json
+import re
 from pathlib import Path
 
 from .behavior import apply_behavior_policy
 from .protocol import SECTIONS
-from .versions import parse_version, version_key, version_order
+from .versions import parse_version, version_key
 
 
-BUILTIN_PRESETS = {
-    "isGpuTearingDebugEnabled": True,
-    "debug_skydive_composer": True,
-    "experimental_features": True,
-    "isComputerUseGateEnabled": True,
-}
+def load_preset_document(path, version_features=None):
+    return validate_preset_document(json.loads(Path(path).read_text(encoding="utf-8-sig")), version_features)
+
+
+def validate_preset_document(document, version_features=None):
+    if not isinstance(document, dict) or document.get("schemaVersion") != 1:
+        raise ValueError("预设文件需要 schemaVersion: 1")
+    if not isinstance(document.get("version"), str) or not isinstance(document.get("groups"), list):
+        raise ValueError("预设文件需要 version 和 groups")
+    if len(document["groups"]) > 2000:
+        raise ValueError("预设分组不能超过 2000 个")
+    identities, known = set(), {}
+    for rules in (version_features or {}).values():
+        for rule in rules:
+            known.setdefault(rule["feature"], set()).add(rule["section"])
+    for group in document["groups"]:
+        if (not isinstance(group, dict) or not isinstance(group.get("id"), str) or not group["id"] or
+                not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", group["id"]) or group["id"] in identities):
+            raise ValueError("预设分组需要唯一的字符串 id")
+        if not isinstance(group.get("name"), str) or not group["name"].strip() or len(group["name"]) > 120:
+            raise ValueError("预设分组名称需要包含 1 至 120 个字符")
+        if "enabled" in group and type(group["enabled"]) is not bool:
+            raise ValueError("预设分组 enabled 必须为布尔值")
+        if not isinstance(group.get("items"), list) or len(group["items"]) > 20000:
+            raise ValueError("预设分组 items 格式无效")
+        identities.add(group["id"])
+        features = set()
+        for item in group["items"]:
+            if (not isinstance(item, dict) or not isinstance(item.get("feature"), str) or
+                    not item["feature"] or item["feature"] not in known):
+                raise ValueError("预设条目 feature 不存在")
+            if item["feature"] in features:
+                raise ValueError("预设分组不能包含重复功能")
+            sections = known[item["feature"]]
+            if len(sections) != 1:
+                raise ValueError("同一预设功能不能对应不同的配置类型")
+            if "enabled" in item and type(item["enabled"]) is not bool:
+                raise ValueError("预设条目 enabled 必须为布尔值")
+            if "value" not in item:
+                raise ValueError("预设条目需要 value")
+            if "feature_gates" in sections and type(item["value"]) is not bool:
+                raise ValueError("功能开关的预设内容必须为布尔值")
+            if "feature_gates" not in sections and not isinstance(item.get("value"), dict):
+                raise ValueError("配置项的预设内容必须为对象")
+            json.dumps(item["value"], allow_nan=False)
+            features.add(item["feature"])
+    return document
+
+
+def preset_group_summary(documents, state, version_features=None):
+    result = {"cloud": [], "local": []}
+    metadata = {}
+    for rules in (version_features or {}).values():
+        for rule in rules:
+            metadata.setdefault(rule["feature"], rule)
+    for source in result:
+        for group in documents.get(source, {}).get("groups", []):
+            saved = state.get(source, {}).get(group["id"], {})
+            result[source].append({
+                **group,
+                "source": source,
+                "enabled": saved.get("enabled", group.get("enabled", True)),
+                "items": [{
+                    **{key: metadata.get(item["feature"], {}).get(key, "") for key in ("name", "section", "id")},
+                    **item,
+                    "enabled": saved.get("items", {}).get(item["feature"], item.get("enabled", True)),
+                } for item in group["items"]],
+            })
+    return result
 
 
 def load_version_features(directory):
@@ -40,42 +104,11 @@ def load_version_features(directory):
             if feature in features:
                 raise ValueError("版本配置规则的 feature 不能重复")
             features.add(feature)
-            if not rule["feature"] and "default" in rule:
-                raise ValueError("没有 feature 的规则不能配置默认值")
-            if "default" in rule:
-                if rule["section"] == "feature_gates" and type(rule["default"]) is not bool:
-                    raise ValueError("功能开关的默认配置必须为布尔值")
-                if rule["section"] != "feature_gates" and not isinstance(rule["default"], dict):
-                    raise ValueError("配置项的默认内容必须为对象")
-                json.dumps(rule["default"], allow_nan=False)
             selected_rule = {"section": rule["section"], "id": rule["id"], "feature": feature,
                              "name": rule["name"]}
-            if not rule["feature"]:
-                selected_rule["legacyFeature"] = f"version:{key}:{rule['section']}:{rule['id']}"
-            if "default" in rule:
-                selected_rule["default"] = rule["default"]
             selected.append(selected_rule)
         versions[key] = selected
     return versions
-
-
-def preset_feature_aliases(version_features):
-    return {rule["legacyFeature"]: (rule["feature"], version)
-            for version, rules in version_features.items() for rule in rules if "legacyFeature" in rule}
-
-
-def preset_defaults(version_features):
-    defaults = {}
-    for rules in version_features.values():
-        for rule in rules:
-            if not rule["feature"] or "default" not in rule:
-                continue
-            defaults[rule["feature"]] = rule["default"]
-    return {**defaults, **BUILTIN_PRESETS}
-
-
-def effective_presets(version_features, overrides):
-    return {**preset_defaults(version_features), **overrides}
 
 
 def rules_for_version(version_features, version):
@@ -102,64 +135,34 @@ def rules_for_version(version_features, version):
     return version_features[nearest]
 
 
-def apply_version_preset(config, version, catalog, version_features, presets):
-    result = apply_behavior_policy(config, catalog, enable_development=True)
-    for rule in rules_for_version(version_features, version):
-        if not rule["feature"] or rule["feature"] not in presets:
-            continue
-        row = result.get(rule["section"], {}).get(rule["id"])
-        if row is not None:
-            row["value"] = copy.deepcopy(presets[rule["feature"]])
+def apply_version_preset(config, version, version_features, presets, group_state=None):
+    group_state = group_state or {}
+    rules = rules_for_version(version_features, version)
+    metadata = [{
+        "section": rule["section"], "id": rule["id"], "name": rule.get("name", ""),
+        "title": rule.get("name", ""), "featureKeys": [rule["feature"]],
+    } for rule in rules]
+    grouped_features = {
+        item["feature"]
+        for source in ("cloud", "local")
+        for group in presets.get(source, {}).get("groups", [])
+        for item in group.get("items", [])
+    }
+    managed_rules = {(rule["section"], rule["id"]) for rule in rules if rule["feature"] in grouped_features}
+    result = apply_behavior_policy(config, metadata, enable_development=True, managed_rules=managed_rules)
+    for source in ("cloud", "local"):
+        for group in presets.get(source, {}).get("groups", []):
+            saved = group_state.get(source, {}).get(group["id"], {})
+            if not saved.get("enabled", group.get("enabled", True)):
+                continue
+            item_states = saved.get("items", {})
+            for item in group.get("items", []):
+                if not item_states.get(item["feature"], item.get("enabled", True)):
+                    continue
+                for rule in rules:
+                    if rule["feature"] != item["feature"]:
+                        continue
+                    row = result.get(rule["section"], {}).get(rule["id"])
+                    if row is not None:
+                        row["value"] = copy.deepcopy(item["value"])
     return result
-
-
-def preset_summary(version_features, overrides):
-    features = {}
-    for version, rules in version_features.items():
-        for rule in rules:
-            if not rule["feature"]:
-                continue
-            entry = features.setdefault(rule["feature"], {
-                "feature": rule["feature"], "name": "", "default": None, "hasDefault": False, "items": [],
-            })
-            if not entry["name"] and rule.get("name"):
-                entry["name"] = rule["name"]
-            if "default" in rule:
-                entry["default"] = rule["default"]
-                entry["hasDefault"] = True
-            entry["items"].append({"version": version, "section": rule["section"], "id": rule["id"],
-                                   "name": rule.get("name", "")})
-    shared, versions = [], {}
-    for feature, entry in features.items():
-        group = {"feature": feature, "name": entry["name"],
-                 "value": overrides[feature] if feature in overrides else entry["default"],
-                 "overridden": feature in overrides, "builtin": entry["hasDefault"],
-                 "items": entry["items"]}
-        if not entry["hasDefault"] and feature not in overrides:
-            continue
-        if len({item["version"] for item in entry["items"]}) > 1:
-            shared.append(group)
-        else:
-            versions.setdefault(entry["items"][0]["version"], []).append(group)
-    return {"shared": shared,
-            "versions": [{"version": version, "features": items}
-                         for version, items in sorted(versions.items(), key=lambda item: version_order(item[0]),
-                                                      reverse=True)]}
-
-
-def preset_options(version_features, overrides, query):
-    query = query.strip().casefold()
-    if not query:
-        return []
-    default_features = {rule["feature"] for rules in version_features.values()
-                        for rule in rules if "default" in rule}
-    options = {}
-    for rules in version_features.values():
-        for rule in rules:
-            feature = rule["feature"]
-            if feature in default_features or feature in overrides or feature in options:
-                continue
-            options[feature] = {"feature": feature, "name": rule["name"],
-                                "section": rule["section"], "id": rule["id"]}
-    return [option for option in options.values()
-            if query in " ".join(str(value) for value in option.values()).casefold()][:100]

@@ -32,9 +32,9 @@ def response_parameters(config):
             if key not in (*SECTIONS, "time", "full_checksum", "has_updates", "is_delta")}
 
 
-def compare_config(config, overrides, cloud, catalog):
+def compare_config(config, overrides, cloud, rules):
     effective = apply_overrides(config, overrides)
-    metadata = {(row["section"], row["id"]): row for row in catalog["rules"]}
+    metadata = {(row["section"], row["id"]): row for row in rules}
     rows = []
     for section in SECTIONS:
         local_rows, cloud_rows = effective.get(section, {}), cloud[section]

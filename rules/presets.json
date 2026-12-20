@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "version": "1",
+  "groups": [
+    {
+      "id": "disable-reporting",
+      "name": "禁用上报",
+      "enabled": true,
+      "items": [
+        { "feature": "reporting", "value": false }
+      ]
+    },
+    {
+      "id": "enable-testing",
+      "name": "启用测试功能",
+      "enabled": true,
+      "items": [
+        { "feature": "isGpuTearingDebugEnabled", "value": true },
+        { "feature": "debug_skydive_composer", "value": true },
+        { "feature": "experimental_features", "value": true },
+        { "feature": "isComputerUseGateEnabled", "value": true }
+      ]
+    },
+    {
+      "id": "disable-updates",
+      "name": "禁用更新",
+      "enabled": true,
+      "items": [
+        { "feature": "update_required", "value": false },
+        { "feature": "disable_client_update", "value": true },
+        { "feature": "disable_auto_download", "value": true },
+        { "feature": "backend_appcast", "value": false },
+        { "feature": "idle_auto_update", "value": false }
+      ]
+    },
+    {
+      "id": "disable-negative-optimization",
+      "name": "禁用负优化",
+      "enabled": true,
+      "items": [
+        { "feature": "background_paginated_rollout_migration", "value": true },
+        { "feature": "multi_agent_mode", "value": true },
+        { "feature": "api_key_model_discovery", "value": true }
+      ]
+    }
+  ]
+}

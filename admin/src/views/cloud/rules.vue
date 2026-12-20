@@ -6,7 +6,8 @@ import {
   download,
   type Rule,
   type Parameter,
-  type JsonRule
+  type JsonRule,
+  type PresetSummary
 } from "@/api/cloud";
 import JsonEditor from "@/components/JsonEditor/index.vue";
 
@@ -38,6 +39,16 @@ const jsonError = ref("");
 const loadingJson = ref(false);
 const exporting = ref("");
 const savingPreset = ref("");
+const table = ref();
+const selectedRules = ref(new Map<string, Rule>());
+const presetGroups = ref<PresetSummary>({
+  cloud: [],
+  local: []
+});
+const groupDialog = ref(false);
+const groupMode = ref("new");
+const groupName = ref("");
+const groupId = ref("");
 const confidence: Record<string, string> = {
   confirmed: "已确认",
   parameters: "参数解析",
@@ -145,12 +156,39 @@ async function reset(row: Rule, parameter: Parameter) {
     saving.value = false;
   }
 }
-async function addPreset(row: Rule) {
-  if (!row.feature || savingPreset.value) return;
-  savingPreset.value = row.feature;
+function ruleKey(row: Rule) {
+  return `${row.section}/${row.id}`;
+}
+function selectionChanged(selection: Rule[]) {
+  const visible = new Set(rows.value.map(ruleKey));
+  for (const key of visible) selectedRules.value.delete(key);
+  for (const row of selection) selectedRules.value.set(ruleKey(row), row);
+}
+async function openGroupDialog() {
+  if (!selectedRules.value.size) return;
+  presetGroups.value = await api<PresetSummary>("get", "presets");
+  groupId.value = presetGroups.value.local[0]?.id ?? "";
+  groupMode.value = presetGroups.value.local.length ? "existing" : "new";
+  groupName.value = "";
+  groupDialog.value = true;
+}
+async function saveGroup() {
+  const items = [...selectedRules.value.values()].map(row => ({
+    feature: row.feature || `rule:${row.section}:${row.id}`,
+    value: row.value
+  }));
+  if (!items.length) return;
+  savingPreset.value = "group";
   try {
-    await api("put", "presets", { feature: row.feature, value: row.value });
-    ElMessage.success("已加入预设");
+    if (groupMode.value === "new") {
+      await api("post", "preset-groups", { name: groupName.value, items });
+    } else {
+      await api("put", `preset-groups/local/${groupId.value}/items`, { items });
+    }
+    groupDialog.value = false;
+    selectedRules.value.clear();
+    table.value?.clearSelection();
+    ElMessage.success("已保存分组");
   } finally {
     savingPreset.value = "";
   }
@@ -220,6 +258,8 @@ watch(
   () => props.profileId,
   () => {
     drawer.value = jsonDrawer.value = false;
+    selectedRules.value.clear();
+    table.value?.clearSelection();
     search();
   }
 );
@@ -263,6 +303,12 @@ watch(
       >
       <div class="spacer" />
       <el-button
+        :disabled="!selectedRules.size || !!savingPreset"
+        @click="openGroupDialog"
+      >
+        分组{{ selectedRules.size ? ` (${selectedRules.size})` : "" }}
+      </el-button>
+      <el-button
         :loading="exporting === 'rules'"
         :disabled="!!exporting && exporting !== 'rules'"
         @click="exportJson('rules')"
@@ -276,10 +322,13 @@ watch(
       >
     </div>
     <el-table
+      ref="table"
       v-loading="loading"
       :data="rows"
       :row-key="row => row.section + '/' + row.id"
+      @selection-change="selectionChanged"
     >
+      <el-table-column type="selection" width="48" reserve-selection />
       <el-table-column prop="id" label="ID" width="135" />
       <el-table-column label="功能" min-width="250"
         ><template #default="{ row }"
@@ -320,19 +369,10 @@ watch(
           }}</span>
         </template></el-table-column
       >
-      <el-table-column label="操作" width="215" fixed="right"
+      <el-table-column label="操作" width="135" fixed="right"
         ><template #default="{ row }"
           ><el-button link type="primary" @click="open(row as Rule)"
             >配置</el-button
-          ><el-button
-            link
-            type="primary"
-            :loading="savingPreset === row.feature"
-            :disabled="
-              !row.feature || (!!savingPreset && savingPreset !== row.feature)
-            "
-            @click="addPreset(row as Rule)"
-            >加入预设</el-button
           ><el-button
             v-if="row.section === 'feature_gates' && row.overridden"
             link
@@ -428,6 +468,52 @@ watch(
       >
     </template>
   </el-drawer>
+  <el-dialog
+    v-model="groupDialog"
+    title="预设分组"
+    width="min(520px, 94vw)"
+    destroy-on-close
+  >
+    <el-form label-position="top" :disabled="savingPreset === 'group'">
+      <el-form-item label="分组方式">
+        <el-radio-group v-model="groupMode">
+          <el-radio-button value="new">新建分组</el-radio-button>
+          <el-radio-button
+            value="existing"
+            :disabled="!presetGroups.local.length"
+            >加入已有分组</el-radio-button
+          >
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="groupMode === 'new'" label="名称">
+        <el-input v-model="groupName" aria-label="分组名称" maxlength="120" />
+      </el-form-item>
+      <el-form-item v-else label="分组">
+        <el-select v-model="groupId" aria-label="已有分组" class="group-select">
+          <el-option
+            v-for="group in presetGroups.local"
+            :key="group.id"
+            :label="group.name"
+            :value="group.id"
+          />
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button
+        :disabled="savingPreset === 'group'"
+        @click="groupDialog = false"
+        >取消</el-button
+      >
+      <el-button
+        type="primary"
+        :loading="savingPreset === 'group'"
+        :disabled="groupMode === 'new' ? !groupName.trim() : !groupId"
+        @click="saveGroup"
+        >保存</el-button
+      >
+    </template>
+  </el-dialog>
   <el-drawer
     v-model="jsonDrawer"
     class="json-drawer"
@@ -479,6 +565,9 @@ watch(
 }
 .search {
   width: 260px;
+}
+.group-select {
+  width: 100%;
 }
 .spacer {
   flex: 1;

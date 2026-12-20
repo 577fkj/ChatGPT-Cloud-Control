@@ -108,7 +108,7 @@ test("耗时请求立即显示加载状态并在结束后恢复", async ({ page 
   await page.getByText("上游设置", { exact: true }).first().click();
   await page.getByLabel("代理地址", { exact: true }).waitFor();
   await expect(page.getByLabel("代理地址", { exact: true })).toBeEnabled();
-  await page.route("**/api/rules/check-update", async route => {
+  await page.route("**/api/presets/check-update", async route => {
     await new Promise(resolve => setTimeout(resolve, 1000));
     await route.fulfill({ status: 502, json: { detail: "代理连接失败" } });
   });

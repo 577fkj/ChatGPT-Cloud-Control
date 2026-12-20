@@ -194,38 +194,8 @@ def test_version_preset_can_be_enabled_and_disabled(service):
     assert next(row for row in listing["items"] if row["id"] == profile["id"])["preset"] is False
 
 
-def test_preset_api_links_rule_feature_and_overrides_value(service):
-    app, client, _ = service
-    raw = copy.deepcopy(CONFIG)
-    raw["feature_gates"]["665873859"] = {"name": "665873859", "value": True}
-    profile = client.post("/api/version-configs", json={
-        "name": "Preset", "version": "26.1218.91558", "config": raw}).json()
-    enabled = client.put(f"/api/version-configs/{profile['id']}/preset",
-                         json={"enabled": True, "revision": profile["revision"]})
-    enabled.raise_for_status()
-    request = {"user": {"appVersion": "26.1218.91558"}}
-    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is False
-
-    rules = client.get("/api/rules", params={"profileId": profile["id"]}).json()["items"]
-    row = next(item for item in rules if item["id"] == "665873859")
-    assert row["feature"] == "ads"
-    assert row["featureName"] == "广告展示"
-    summary = client.get("/api/presets").json()
-    ads = next(group for group in summary["shared"] if group["feature"] == "ads")
-    assert ads["value"] is False and ads["overridden"] is False
-
-    client.put("/api/presets", json={"feature": "ads", "value": True}).raise_for_status()
-    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is True
-    summary = client.get("/api/presets").json()
-    ads = next(group for group in summary["shared"] if group["feature"] == "ads")
-    assert ads["value"] is True and ads["overridden"] is True
-
-    client.request("DELETE", "/api/presets?feature=ads").raise_for_status()
-    assert client.post("/v1/initialize", json=request).json()["feature_gates"]["665873859"]["value"] is False
-
-
-def test_unmapped_dynamic_config_preset_can_be_saved_applied_and_removed(service):
-    app, client, _ = service
+def test_dynamic_config_preset_group_can_be_created_updated_and_removed(service):
+    _, client, _ = service
     version = "26.1218.91558"
     section = "dynamic_configs"
     rule_id = "145031277"
@@ -248,23 +218,11 @@ def test_unmapped_dynamic_config_preset_can_be_saved_applied_and_removed(service
     rules = client.get("/api/rules", params={"profileId": profile["id"], "q": rule_id}).json()["items"]
     assert next(row for row in rules if row["id"] == rule_id)["feature"] == feature
 
-    available = client.get("/api/presets/options", params={"q": rule_id}).json()
-    option = next(group for group in available if group["feature"] == feature)
-    assert option == {
-        "feature": feature,
-        "name": "Codex 记忆与功能覆盖",
-        "section": section,
-        "id": rule_id,
-    }
-
-    saved = client.put("/api/presets", json={"feature": feature, "value": preset_value})
+    saved = client.post("/api/preset-groups", json={
+        "name": "动态配置", "items": [{"feature": feature, "value": preset_value}],
+    })
     saved.raise_for_status()
-    assert not any(
-        group["feature"] == feature
-        for group in client.get("/api/presets/options", params={"q": rule_id}).json()
-    )
-    for invalid_value in (True, ["wrong type"], "wrong type"):
-        assert client.put("/api/presets", json={"feature": feature, "value": invalid_value}).status_code == 400
+    group_id = saved.json()["id"]
 
     configured = client.get("/api/config", params={"profileId": profile["id"]})
     configured.raise_for_status()
@@ -273,39 +231,92 @@ def test_unmapped_dynamic_config_preset_can_be_saved_applied_and_removed(service
     initialized.raise_for_status()
     assert initialized.json()[section][rule_id]["value"] == preset_value
     preset_value = {"enabled": False, "ratio": 0.9}
-    client.put("/api/presets", json={"feature": feature, "value": preset_value}).raise_for_status()
+    client.put(f"/api/preset-groups/local/{group_id}/items", json={
+        "items": [{"feature": feature, "value": preset_value}],
+    }).raise_for_status()
     assert client.get("/api/config", params={"profileId": profile["id"]}).json()[section][rule_id]["value"] == preset_value
 
-    client.request("DELETE", "/api/presets", params={"feature": feature}).raise_for_status()
+    client.delete(f"/api/preset-groups/local/{group_id}").raise_for_status()
     configured = client.get("/api/config", params={"profileId": profile["id"]})
     assert configured.json()[section][rule_id]["value"] == source_value
     initialized = client.post("/v1/initialize", json={"user": {"appVersion": version}})
     assert initialized.json()[section][rule_id]["value"] == source_value
-    assert any(
-        group["feature"] == feature
-        for group in client.get("/api/presets/options", params={"q": rule_id}).json()
-    )
-    legacy_feature = f"version:{version}:{section}:{rule_id}"
-    client.put("/api/presets", json={"feature": legacy_feature, "value": preset_value}).raise_for_status()
-    assert app.state.store.get("presets")[feature] == preset_value
-    client.request("DELETE", "/api/presets", params={"feature": legacy_feature}).raise_for_status()
-    assert feature not in app.state.store.get("presets", {})
+    assert not client.get("/api/presets").json()["local"]
+    assert client.post("/api/preset-groups", json={
+        "name": "无效值", "items": [{"feature": feature, "value": True}],
+    }).status_code == 400
 
 
-def test_legacy_unmapped_presets_migrate_to_version_independent_keys(tmp_path):
-    version = "26.1218.91558"
-    section = "dynamic_configs"
-    rule_id = "145031277"
-    legacy_feature = f"version:{version}:{section}:{rule_id}"
-    feature = f"rule:{section}:{rule_id}"
+def test_preset_groups_switch_individual_items_and_import_export(service):
+    _, client, _ = service
+    raw = copy.deepcopy(CONFIG)
+    raw["feature_gates"].update({
+        "2533914996": {"name": "reporting", "value": True},
+        "2106641128": {"name": "experimental_features", "value": False},
+        "1240807495": {"name": "debug_skydive_composer", "value": False},
+        "665873859": {"name": "ads", "value": False},
+    })
+    profile = client.post("/api/version-configs", json={
+        "name": "Grouped preset", "version": "26.1218.91558", "preset": True, "config": raw,
+    }).json()
+    summary = client.get("/api/presets").json()
+    assert [group["name"] for group in summary["cloud"]] == [
+        "禁用上报", "启用测试功能", "禁用更新", "禁用负优化",
+    ]
+    assert summary["local"] == []
+
+    config_url = "/api/config?profileId=" + profile["id"]
+    assert client.get(config_url).json()["feature_gates"]["2533914996"]["value"] is False
+    assert client.get(config_url).json()["feature_gates"]["2106641128"]["value"] is True
+    client.put("/api/preset-groups/cloud/disable-reporting", json={"enabled": False}).raise_for_status()
+    client.put("/api/preset-groups/cloud/enable-testing/items/experimental_features",
+               json={"enabled": False}).raise_for_status()
+    current = client.get(config_url).json()["feature_gates"]
+    assert current["2533914996"]["value"] is True
+    assert current["2106641128"]["value"] is False
+    assert current["1240807495"]["value"] is True
+
+    created = client.post("/api/preset-groups", json={
+        "name": "本地广告设置", "items": [{"feature": "ads", "value": True}],
+    })
+    created.raise_for_status()
+    group = created.json()
+    assert client.get(config_url).json()["feature_gates"]["665873859"]["value"] is True
+    client.put(f"/api/preset-groups/local/{group['id']}/items", json={
+        "items": [{"feature": "reporting", "value": False}],
+    }).raise_for_status()
+    current = client.get(config_url).json()["feature_gates"]
+    assert current["2533914996"]["value"] is False
+    assert {item["feature"] for item in client.get("/api/presets").json()["local"][0]["items"]} == {
+        "ads", "reporting",
+    }
+    client.put(f"/api/preset-groups/local/{group['id']}", json={"enabled": False}).raise_for_status()
+    current = client.get(config_url).json()["feature_gates"]
+    assert current["665873859"]["value"] is False
+    assert current["2533914996"]["value"] is True
+
+    exported = client.get("/api/presets/export", params={"source": "local", "group_id": group["id"]})
+    exported.raise_for_status()
+    assert {item["feature"] for item in exported.json()["groups"][0]["items"]} == {"ads", "reporting"}
+    client.delete(f"/api/preset-groups/local/{group['id']}").raise_for_status()
+    imported = client.post("/api/presets/import", json={"document": exported.text, "mode": "add"})
+    imported.raise_for_status()
+    assert imported.json()["imported"] == 1
+    assert client.get("/api/presets").json()["local"][0]["name"] == "本地广告设置"
+    assert client.post("/api/preset-groups", json={
+        "name": "无效条目", "items": [{"feature": "missing", "value": False}],
+    }).status_code == 400
+
+
+def test_legacy_single_presets_are_discarded(tmp_path):
     store = Store(tmp_path)
-    store.set("presets", {legacy_feature: {"enabled": True}})
+    store.set("presets", {"ads": True})
     store.db.close()
 
     app = create_app(tmp_path, fetch_missing_version=False)
 
-    assert app.state.store.get("presets") == {feature: {"enabled": True}}
-    assert app.state.store.get("presetRevision") == 1
+    assert app.state.store.get("presets") is None
+    assert app.state.store.get("localPresets")["groups"] == []
     app.state.store.db.close()
 
 
@@ -316,7 +327,9 @@ def test_concurrent_missing_version_fetches_apply_unmapped_dynamic_preset(servic
     rule_id = "145031277"
     feature = f"rule:{section}:{rule_id}"
     preset_value = {"enabled": True, "ratio": 0.75}
-    client.put("/api/presets", json={"feature": feature, "value": preset_value}).raise_for_status()
+    client.post("/api/preset-groups", json={
+        "name": "并发初始化", "items": [{"feature": feature, "value": preset_value}],
+    }).raise_for_status()
 
     upstream_config = copy.deepcopy(CONFIG)
     upstream_config[section][rule_id] = {
@@ -539,20 +552,44 @@ def test_replay_preserves_encoded_body_and_proxy(service, monkeypatch):
 def test_github_update_validation_and_apply(service, monkeypatch):
     app, client, _ = service
     actual_client = httpx.AsyncClient
-    remote = {"schemaVersion": 1, "version": "next", "rules": [{"section": "feature_gates", "id": "101", "name": "example-gate", "confidence": "confirmed"}]}
+    remote_presets = {"schemaVersion": 1, "version": "next-presets", "groups": []}
     def factory(**kwargs):
         kwargs.pop("proxy", None)
         def handler(request):
-            if request.url.path.endswith("/versions"):
-                return httpx.Response(200, json=[])
-            return httpx.Response(200, json=remote)
+            if request.url.path.endswith("/presets.json"):
+                return httpx.Response(200, json=remote_presets)
+            return httpx.Response(404)
         return actual_client(transport=httpx.MockTransport(handler), **kwargs)
     monkeypatch.setattr(upstream.httpx, "AsyncClient", factory)
-    assert client.put("/api/settings", json={"githubRepo": "owner/repo", "githubBranch": "main", "githubPath": "rules/catalog.json", "proxy": "", "upstreamIp": ""}).status_code == 200
-    assert client.post("/api/rules/check-update", json={}).json()["available"] is True
-    assert client.post("/api/rules/check-update", json={"apply": True}).json()["currentVersion"] == "next"
-    assert client.get("/api/rules", params={"q": "example-gate"}).json()["items"][0]["name"] == "example-gate"
-    assert client.put("/api/settings", json={"githubRepo": "owner/repo", "githubPath": "../secret"}).status_code == 400
+    assert client.put("/api/settings", json={"githubRepo": "owner/repo", "githubBranch": "main", "proxy": "", "upstreamIp": ""}).status_code == 200
+    assert client.post("/api/presets/check-update", json={}).json()["available"] is True
+    updated = client.post("/api/presets/check-update", json={"apply": True}).json()
+    assert updated["currentVersion"] == "next-presets"
+    assert updated["presetVersion"] == "next-presets"
+    assert app.state.store.get("cloudPresets")["version"] == "next-presets"
+    assert client.put("/api/settings", json={"githubBranch": "../secret"}).status_code == 400
+
+
+def test_github_update_uses_bundled_presets_when_remote_file_is_missing(service, monkeypatch):
+    _, client, _ = service
+    actual_client = httpx.AsyncClient
+
+    def factory(**kwargs):
+        kwargs.pop("proxy", None)
+
+        def handler(request):
+            if request.url.path.endswith("/presets.json"):
+                return httpx.Response(404, json={"message": "Not Found"})
+            return httpx.Response(404, json={"message": "Not Found"})
+
+        return actual_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(upstream.httpx, "AsyncClient", factory)
+    client.put("/api/settings", json={"githubRepo": "owner/repo", "proxy": "", "upstreamIp": ""}).raise_for_status()
+    result = client.post("/api/presets/check-update", json={}).json()
+    assert result["available"] is False
+    assert result["presetVersion"] == "1"
+    assert result["remotePresetVersion"] == "1"
 
 
 def test_tls_validates_ca_and_hostname(service):

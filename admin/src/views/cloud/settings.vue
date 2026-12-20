@@ -10,8 +10,7 @@ const form = reactive<Network>({
   proxy: "",
   upstreamIp: "",
   githubRepo: "577fkj/ChatGPT-Cloud-Control",
-  githubBranch: "main",
-  githubPath: "rules/catalog.json"
+  githubBranch: "main"
 });
 const update = ref<any>({});
 const version = ref("");
@@ -63,7 +62,7 @@ async function load() {
     ]);
     Object.assign(form, settings);
     update.value = status.update;
-    version.value = status.catalogVersion;
+    version.value = status.presetVersion;
   } finally {
     loading.value = false;
   }
@@ -88,13 +87,13 @@ async function check(apply: boolean) {
     await saveSettings();
     update.value = await api(
       "post",
-      "rules/check-update",
+      "presets/check-update",
       { apply },
       { silent: true }
     );
     if (apply) {
-      version.value = update.value.currentVersion;
-      ElMessage.success("规则目录已更新");
+      version.value = update.value.presetVersion;
+      ElMessage.success("预设已更新");
     }
   } catch (error) {
     update.value = {
@@ -122,17 +121,13 @@ onMounted(() => load().catch(() => {}));
       <el-form-item label="上游 IP"
         ><el-input v-model="form.upstreamIp" clearable
       /></el-form-item>
-      <el-divider content-position="left">GitHub 规则目录</el-divider>
+      <el-divider content-position="left">GitHub 预设</el-divider>
       <el-form-item label="仓库"
         ><el-input v-model="form.githubRepo" placeholder="owner/repo"
       /></el-form-item>
-      <div class="github-fields">
-        <el-form-item label="分支"
-          ><el-input v-model="form.githubBranch" /></el-form-item
-        ><el-form-item label="文件路径"
-          ><el-input v-model="form.githubPath"
-        /></el-form-item>
-      </div>
+      <el-form-item label="分支"
+        ><el-input v-model="form.githubBranch"
+      /></el-form-item>
       <el-form-item label="GitHub Token">
         <el-input
           v-model="githubToken"
@@ -165,12 +160,12 @@ onMounted(() => load().catch(() => {}));
           v-if="update.available"
           :loading="busyAction === 'update'"
           @click="check(true)"
-          >更新规则目录</el-button
+          >更新预设</el-button
         >
       </div>
     </el-form>
     <el-descriptions :column="1" class="version-info">
-      <el-descriptions-item label="本地版本">{{
+      <el-descriptions-item label="预设版本">{{
         version
       }}</el-descriptions-item><el-descriptions-item
         v-if="update.remoteVersion"

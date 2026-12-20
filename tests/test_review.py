@@ -168,26 +168,6 @@ def test_json_editor_validates_saves_and_restores(service):
     assert client.get("/api/rules/unknown/202/json").status_code == 404
 
 
-def test_client_catalog_descriptions_reach_editor_and_replay_diff(service, monkeypatch):
-    app, client, _ = service
-    config = copy.deepcopy(CONFIG)
-    config["layer_configs"]["3902942138"] = {"name": "3902942138", "value": {
-        "memories": True, "codex_dream_memory": True, "feature_overrides": {"write_stdin_approval": False}}}
-    app.state.store.set("config", config)
-    editor = client.get("/api/rules/layer_configs/3902942138/json")
-    editor.raise_for_status()
-    descriptions = editor.json()["descriptions"]
-    assert "显式分配" in descriptions['["value","memories"]']
-    assert "标准输入写入审批" in descriptions['["value","feature_overrides","write_stdin_approval"]']
-    cloud = copy.deepcopy(config)
-    cloud["layer_configs"]["3902942138"]["value"]["memories"] = False
-    review = stage(client, monkeypatch, cloud)
-    row = next(item for item in review["items"] if item["id"] == "3902942138")
-    assert row["name"] == "codex_feature_overrides_exp_layer"
-    assert row["descriptions"]['["value","memories"]'] == descriptions['["value","memories"]']
-    assert row["changes"][0]["path"] == ["value", "memories"]
-
-
 def test_github_token_is_masked_preserved_cleared_and_sent_only_to_github(service, monkeypatch):
     app, client, _ = service
     assert client.get("/api/settings").json()["githubRepo"] == "577fkj/ChatGPT-Cloud-Control"
@@ -202,18 +182,18 @@ def test_github_token_is_masked_preserved_cleared_and_sent_only_to_github(servic
     actual_client = httpx.AsyncClient
     def handler(request):
         seen.append(request)
-        if request.url.host == "api.github.com" and request.url.path.endswith("/versions"):
-            return httpx.Response(200, json=[])
-        return httpx.Response(200, json={"schemaVersion": 1, "version": "token-test", "rules": []}
-                              if request.url.host == "api.github.com" else CONFIG)
+        if request.url.host == "api.github.com" and request.url.path.endswith("/presets.json"):
+            return httpx.Response(200, json={"schemaVersion": 1, "version": "preset-token-test", "groups": []})
+        return httpx.Response(404 if request.url.host == "api.github.com" else 200,
+                              json=CONFIG if request.url.host != "api.github.com" else {})
     def factory(**kwargs):
         kwargs.pop("proxy", None)
         return actual_client(transport=httpx.MockTransport(handler), **kwargs)
     monkeypatch.setattr(upstream.httpx, "AsyncClient", factory)
-    client.post("/api/rules/check-update", json={}).raise_for_status()
-    request = next(row for row in seen if row.url.path.endswith("/catalog.json"))
+    client.post("/api/presets/check-update", json={}).raise_for_status()
+    request = next(row for row in seen if row.url.path.endswith("/presets.json"))
     assert request.url.host == "api.github.com"
-    assert request.url.path == "/repos/577fkj/ChatGPT-Cloud-Control/contents/rules/catalog.json"
+    assert request.url.path == "/repos/577fkj/ChatGPT-Cloud-Control/contents/rules/presets.json"
     assert request.headers["authorization"] == "Bearer test-private-token"
     assert all(row.headers["authorization"] == "Bearer test-private-token"
                for row in seen if row.url.host == "api.github.com")

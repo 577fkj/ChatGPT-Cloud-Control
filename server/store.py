@@ -28,6 +28,7 @@ class Store:
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(requests)")}
         with self.db:
             self.db.execute("DELETE FROM settings WHERE key='pendingReplay'")
+            self.db.execute("DELETE FROM settings WHERE key='presets'")
             if "client_version" not in columns:
                 self.db.execute("ALTER TABLE requests ADD COLUMN client_version TEXT NOT NULL DEFAULT 'unknown'")
                 for row in self.db.execute("SELECT id,decoded FROM requests").fetchall():
@@ -41,7 +42,7 @@ class Store:
             self.set("admin_password", secrets.token_urlsafe(18))
         if self.get("network") is None:
             self.set("network", {"proxy": "", "upstreamIp": "", "githubRepo": "577fkj/ChatGPT-Cloud-Control",
-                                 "githubBranch": "main", "githubPath": "rules/catalog.json", "githubToken": ""})
+                                 "githubBranch": "main", "githubToken": ""})
         else:
             network = self.get("network")
             if "githubToken" not in network and not network.get("githubRepo"):
@@ -80,38 +81,18 @@ class Store:
         if len(kept) != len(profiles):
             self.set("versionConfigs", kept)
 
-    def set_preset(self, feature, value):
-        presets = self.get("presets", {})
-        presets[feature] = value
+    def set_preset_groups(self, source, document):
+        key = "cloudPresets" if source == "cloud" else "localPresets"
         with self.db:
-            self._write("presets", presets)
+            self._write(key, document)
             self._write("presetRevision", self.get("presetRevision", 0) + 1)
 
-    def remove_preset(self, feature):
-        presets = self.get("presets", {})
-        if feature not in presets:
-            return
-        del presets[feature]
+    def set_preset_group_state(self, source, group_id, state):
+        states = self.get("presetGroupState", {"cloud": {}, "local": {}})
+        states.setdefault(source, {})[group_id] = state
         with self.db:
-            self._write("presets", presets)
+            self._write("presetGroupState", states)
             self._write("presetRevision", self.get("presetRevision", 0) + 1)
-
-    def migrate_presets(self, aliases):
-        presets = self.get("presets", {})
-        migrated = {feature: value for feature, value in presets.items() if feature not in aliases}
-        legacy = {}
-        for feature, (canonical, version) in aliases.items():
-            if feature not in presets:
-                continue
-            current = legacy.get(canonical)
-            if current is None or version_order(version) > version_order(current[0]):
-                legacy[canonical] = (version, presets[feature])
-        for canonical, (_, value) in legacy.items():
-            migrated.setdefault(canonical, value)
-        if migrated != presets:
-            with self.db:
-                self._write("presets", migrated)
-                self._write("presetRevision", self.get("presetRevision", 0) + 1)
 
     def update_profile(self, profile_id, revision, **changes):
         with self.db:

@@ -21,8 +21,7 @@ RUN groupadd --gid 10001 ab \
     && mkdir /data \
     && chown ab:ab /data
 COPY server/ ./server/
-COPY rules/catalog.json ./rules/catalog.json
-COPY rules/client-analysis.json ./rules/client-analysis.json
+COPY rules/presets.json ./rules/presets.json
 COPY rules/versions/ ./rules/versions/
 COPY --from=admin-build /build/admin/dist/ ./admin/dist/
 

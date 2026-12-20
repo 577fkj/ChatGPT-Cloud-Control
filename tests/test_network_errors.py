@@ -75,7 +75,7 @@ def test_github_update_uses_saved_proxy_and_reports_connection_failure(service):
             "proxy": f"http://private-user:private-password@127.0.0.1:{port}",
             "githubToken": "github-test-token-secret",
         }).raise_for_status()
-        response = client.post("/api/rules/check-update", json={"apply": False})
+        response = client.post("/api/presets/check-update", json={"apply": False})
     assert response.status_code == 502
     detail = response.json()["detail"]
     assert detail["stage"] == "proxy_connect"

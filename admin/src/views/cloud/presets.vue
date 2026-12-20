@@ -1,265 +1,249 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
-import { ElMessage } from "element-plus";
+import { computed, onMounted, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
 import {
   api,
+  download,
   type PresetGroup,
-  type PresetOption,
   type PresetSummary
 } from "@/api/cloud";
-import JsonEditor from "@/components/JsonEditor/index.vue";
 
 defineOptions({ name: "PresetRules" });
-const summary = ref<PresetSummary>({ shared: [], versions: [] });
-const options = ref<PresetOption[]>([]);
+const summary = ref<PresetSummary>({
+  cloud: [],
+  local: []
+});
+const source = ref<"cloud" | "local">("cloud");
 const loading = ref(false);
-const searching = ref(false);
-const removing = ref("");
-const saving = ref(false);
-const dialog = ref(false);
-const editing = ref<PresetGroup>();
-const feature = ref("");
-const booleanValue = ref(false);
-const jsonText = ref("{}");
-const jsonError = ref("");
-const features = computed(() => [
-  ...summary.value.shared,
-  ...summary.value.versions.flatMap(version => version.features)
-]);
-const optionList = computed(() =>
-  options.value.map(option => ({
-    value: option.feature,
-    label: (option.name || option.id) + " · " + option.feature
-  }))
-);
-const selected = computed(
-  () =>
-    editing.value ??
-    options.value.find(option => option.feature === feature.value)
-);
-const isBoolean = computed(() => {
-  const selectedFeature = selected.value;
-  return selectedFeature
-    ? "section" in selectedFeature
-      ? selectedFeature.section === "feature_gates"
-      : selectedFeature.items[0]?.section === "feature_gates"
-    : false;
-});
-watch([selected], () => {
-  const value =
-    selected.value && "value" in selected.value
-      ? selected.value.value
-      : undefined;
-  booleanValue.value = typeof value === "boolean" ? value : false;
-  jsonText.value = JSON.stringify(value ?? {}, null, 2);
-  jsonError.value = "";
-});
-async function searchOptions(query: string) {
-  if (!query.trim()) {
-    options.value = [];
-    return;
-  }
-  searching.value = true;
-  try {
-    options.value = await api<PresetOption[]>("get", "presets/options", {
-      q: query
-    });
-  } catch {
-    options.value = [];
-  } finally {
-    searching.value = false;
-  }
-}
+const changing = ref("");
+const exporting = ref(false);
+const importing = ref(false);
+const importFile = ref<HTMLInputElement>();
+const importMode = ref("add");
+const groups = computed(() => summary.value[source.value]);
+
 async function load() {
   loading.value = true;
   try {
     summary.value = await api<PresetSummary>("get", "presets");
-  } catch {
   } finally {
     loading.value = false;
   }
 }
-function open(group?: PresetGroup) {
-  editing.value = group;
-  feature.value = group?.feature ?? "";
-  booleanValue.value = typeof group?.value === "boolean" ? group.value : false;
-  jsonText.value = JSON.stringify(group?.value ?? {}, null, 2);
-  dialog.value = true;
+
+async function toggleGroup(group: PresetGroup, enabled: boolean) {
+  const key = `${group.source}/${group.id}`;
+  if (changing.value) return;
+  changing.value = key;
+  try {
+    await api("put", `preset-groups/${group.source}/${group.id}`, { enabled });
+    group.enabled = enabled;
+  } finally {
+    changing.value = "";
+  }
 }
-async function save() {
-  if (saving.value || !selected.value) return;
-  let value: boolean | Record<string, unknown> = booleanValue.value;
-  if (!isBoolean.value) {
+
+async function toggleItem(
+  group: PresetGroup,
+  feature: string,
+  enabled: boolean
+) {
+  const key = `${group.source}/${group.id}/${feature}`;
+  if (changing.value) return;
+  changing.value = key;
+  try {
+    await api(
+      "put",
+      `preset-groups/${group.source}/${group.id}/items/${encodeURIComponent(feature)}`,
+      { enabled }
+    );
+    group.items.find(item => item.feature === feature)!.enabled = enabled;
+  } finally {
+    changing.value = "";
+  }
+}
+
+async function remove(group: PresetGroup) {
+  try {
+    await ElMessageBox.confirm(`删除“${group.name}”？`, "删除预设分组", {
+      type: "warning"
+    });
+    await api("delete", `preset-groups/local/${group.id}`);
+    await load();
+  } catch {}
+}
+
+async function exportPresets(group?: PresetGroup) {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    await download(
+      `presets/export?source=${source.value}${group ? `&group_id=${encodeURIComponent(group.id)}` : ""}`,
+      group ? `preset-${group.id}.json` : `presets-${source.value}.json`
+    );
+  } finally {
+    exporting.value = false;
+  }
+}
+
+async function readImport(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (file.size > 32 * 1024 * 1024) {
+    ElMessage.error("JSON 文件不能超过 32 MiB");
+    return;
+  }
+  importing.value = true;
+  try {
+    const document = await file.text();
     try {
-      value = JSON.parse(jsonText.value);
-      if (value === null || typeof value !== "object" || Array.isArray(value))
-        throw new Error("预设内容必须为 JSON 对象");
+      JSON.parse(document);
     } catch (error) {
-      jsonError.value = (error as Error).message;
+      ElMessage.error((error as Error).message);
       return;
     }
-  }
-  saving.value = true;
-  try {
-    const selectedFeature =
-      "feature" in selected.value ? selected.value.feature : feature.value;
-    await api("put", "presets", { feature: selectedFeature, value });
-    dialog.value = false;
-    ElMessage.success("已保存");
-    await load();
-  } catch {
-    ElMessage.error("预设保存失败");
-  } finally {
-    saving.value = false;
-  }
-}
-async function remove(group: PresetGroup) {
-  if (removing.value) return;
-  removing.value = group.feature;
-  try {
-    await api("delete", "presets?feature=" + encodeURIComponent(group.feature));
+    const result = await api<{ imported: number }>("post", "presets/import", {
+      document,
+      mode: importMode.value
+    });
+    ElMessage.success(`已导入 ${result.imported} 个分组`);
+    source.value = "local";
     await load();
   } catch {
   } finally {
-    removing.value = "";
+    importing.value = false;
   }
 }
-onMounted(load);
+
+onMounted(() => load().catch(() => {}));
 </script>
 
 <template>
   <el-card shadow="never">
     <template #header>
       <div class="toolbar">
-        <span>预设规则</span>
+        <div class="tabs">
+          <span>预设规则</span>
+          <el-radio-group v-model="source" size="small">
+            <el-radio-button value="cloud">云端规则</el-radio-button>
+            <el-radio-button value="local">本地规则</el-radio-button>
+          </el-radio-group>
+        </div>
         <div class="actions">
-          <el-button :loading="loading" @click="load">刷新</el-button>
-          <el-button type="primary" :disabled="loading" @click="open()"
-            >新增</el-button
+          <template v-if="source === 'local'">
+            <el-select
+              v-model="importMode"
+              aria-label="导入方式"
+              style="width: 150px"
+            >
+              <el-option label="追加导入" value="add" />
+              <el-option label="替换本地规则" value="replace" />
+            </el-select>
+            <el-button :loading="importing" @click="importFile?.click()"
+              >导入 JSON</el-button
+            >
+          </template>
+          <el-button
+            :loading="exporting"
+            :disabled="!groups.length"
+            @click="exportPresets()"
+            >导出 JSON</el-button
           >
+          <el-button :loading="loading" @click="load">刷新</el-button>
         </div>
       </div>
     </template>
-    <div v-loading="loading">
-      <el-empty v-if="!features.length" description="没有预设条目" />
-      <el-table v-else :data="features" row-key="feature">
-        <el-table-column type="expand">
-          <template #default="{ row }">
-            <el-table
-              :data="row.items"
-              :row-key="
-                item => item.version + '/' + item.section + '/' + item.id
-              "
-              class="items"
-            >
-              <el-table-column prop="version" label="版本" min-width="150" />
-              <el-table-column prop="id" label="ID" min-width="180" />
-              <el-table-column prop="name" label="功能中文名" min-width="200" />
-            </el-table>
-          </template>
-        </el-table-column>
-        <el-table-column label="功能" min-width="260">
-          <template #default="{ row }">
-            <div>{{ row.name || row.items[0].id }}</div>
-            <code class="feature-key">{{ row.feature }}</code>
-          </template>
-        </el-table-column>
-        <el-table-column label="配置内容" min-width="200">
-          <template #default="{ row }">
-            <el-tag
-              v-if="typeof row.value === 'boolean'"
-              :type="row.value ? 'success' : 'info'"
-              >{{ row.value ? "true" : "false" }}</el-tag
-            >
-            <code v-else class="value">{{ JSON.stringify(row.value) }}</code>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="175" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              link
-              type="primary"
-              :disabled="!!removing"
-              @click="open(row as PresetGroup)"
-              >编辑</el-button
-            >
-            <el-button
-              v-if="row.overridden"
-              link
-              :type="row.builtin ? 'primary' : 'danger'"
-              :loading="removing === row.feature"
-              :disabled="!!removing && removing !== row.feature"
-              @click="remove(row as PresetGroup)"
-              >{{ row.builtin ? "恢复默认" : "移除" }}</el-button
-            >
-          </template>
-        </el-table-column>
-      </el-table>
-    </div>
+    <el-table v-loading="loading" :data="groups" row-key="id">
+      <el-table-column type="expand">
+        <template #default="{ row }">
+          <el-table :data="row.items" row-key="feature" class="items">
+            <el-table-column prop="name" label="功能" min-width="220" />
+            <el-table-column prop="feature" label="feature" min-width="250" />
+            <el-table-column label="配置值" min-width="160">
+              <template #default="{ row: item }">
+                <el-tag
+                  v-if="typeof item.value === 'boolean'"
+                  :type="item.value ? 'success' : 'info'"
+                >
+                  {{ item.value ? "true" : "false" }}
+                </el-tag>
+                <code v-else>{{ JSON.stringify(item.value) }}</code>
+              </template>
+            </el-table-column>
+            <el-table-column label="启用" width="100">
+              <template #default="{ row: item }">
+                <el-switch
+                  :model-value="item.enabled"
+                  :loading="
+                    changing === `${row.source}/${row.id}/${item.feature}`
+                  "
+                  :disabled="!!changing"
+                  :aria-label="`${row.name} ${item.name}启用`"
+                  @change="
+                    value =>
+                      toggleItem(
+                        row as PresetGroup,
+                        item.feature,
+                        value as boolean
+                      )
+                  "
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
+      </el-table-column>
+      <el-table-column prop="name" label="分组" min-width="220" />
+      <el-table-column prop="id" label="ID" min-width="210" />
+      <el-table-column label="功能数" width="100">
+        <template #default="{ row }">{{ row.items.length }}</template>
+      </el-table-column>
+      <el-table-column label="启用" width="100">
+        <template #default="{ row }">
+          <el-switch
+            :model-value="row.enabled"
+            :loading="changing === `${row.source}/${row.id}`"
+            :disabled="!!changing"
+            :aria-label="`${row.name}启用`"
+            @change="value => toggleGroup(row as PresetGroup, value as boolean)"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="130" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            link
+            type="primary"
+            :loading="exporting"
+            @click="exportPresets(row as PresetGroup)"
+            >导出</el-button
+          >
+          <el-button
+            v-if="source === 'local'"
+            link
+            type="danger"
+            @click="remove(row as PresetGroup)"
+            >删除</el-button
+          >
+        </template>
+      </el-table-column>
+      <template #empty><el-empty description="没有预设分组" /></template>
+    </el-table>
   </el-card>
-  <el-dialog
-    v-model="dialog"
-    :title="editing ? '编辑预设' : '新增预设'"
-    width="min(760px, 96vw)"
-    destroy-on-close
-    :close-on-click-modal="!saving"
-    :close-on-press-escape="!saving"
-    :show-close="!saving"
-  >
-    <el-form label-position="top" :disabled="saving">
-      <el-form-item label="功能">
-        <el-input
-          v-if="editing"
-          :model-value="editing.name || editing.feature"
-          readonly
-        />
-        <el-select-v2
-          v-else
-          v-model="feature"
-          :options="optionList"
-          filterable
-          remote
-          :remote-method="searchOptions"
-          :loading="searching"
-          aria-label="功能"
-          class="feature-select"
-        />
-      </el-form-item>
-      <el-form-item v-if="selected" label="配置内容">
-        <el-switch
-          v-if="isBoolean"
-          v-model="booleanValue"
-          aria-label="预设值"
-        />
-        <JsonEditor
-          v-else
-          v-model="jsonText"
-          label="预设内容 JSON"
-          :readonly="saving"
-        />
-      </el-form-item>
-      <el-alert
-        v-if="jsonError"
-        :title="jsonError"
-        type="error"
-        :closable="false"
-      />
-    </el-form>
-    <template #footer>
-      <el-button :disabled="saving" @click="dialog = false">取消</el-button>
-      <el-button
-        type="primary"
-        :disabled="!selected"
-        :loading="saving"
-        @click="save"
-        >保存</el-button
-      >
-    </template>
-  </el-dialog>
+  <input
+    ref="importFile"
+    type="file"
+    accept=".json,application/json"
+    hidden
+    @change="readImport"
+  />
 </template>
 
 <style scoped>
 .toolbar,
+.tabs,
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -271,30 +255,11 @@ onMounted(load);
   justify-content: space-between;
 }
 
-.actions .el-button + .el-button {
-  margin-left: 0;
-}
-
-.feature-key {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  overflow-wrap: anywhere;
-}
-
-.value {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 3;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-}
-
 .items {
   margin: 12px 0;
 }
 
-.feature-select {
-  width: 100%;
+.actions .el-button + .el-button {
+  margin-left: 0;
 }
 </style>

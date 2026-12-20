@@ -10,7 +10,6 @@ from server.store import Store
 from server.versions import client_version, parse_version, select_profile, version_key
 from test_review import accept
 from test_service import CONFIG, REQUEST, service
-from tools.compact_rules import compact_analysis, compact_catalog, compact_observations
 
 
 def add_profile(client, **value):
@@ -201,20 +200,3 @@ def test_profile_review_revision_and_deletion(service, monkeypatch):
     assert accept(client, review, "cloud").status_code == 409
     client.request("DELETE", f"/api/version-configs/{profile['id']}", json={"revision": updated["revision"]}).raise_for_status()
     assert accept(client, review, "cloud").status_code == 409
-
-
-def test_compaction_retains_descriptions_and_is_idempotent():
-    source = {"file": "bundle.js", "offset": 10, "snippet": "large client source", "method": "checkGate", "id": "101"}
-    rule = {"section": "feature_gates", "id": "101", "source": [source] * 5, "parameters": [
-        {"path": ["enabled"], "description": "Enable feature", "source": [source]}, {"path": ["large"]}]}
-    catalog = compact_catalog({"rules": [rule]})
-    assert compact_catalog(catalog) == catalog
-    assert len(catalog["rules"][0]["source"]) == 2
-    assert len(catalog["rules"][0]["parameters"]) == 1
-    assert "snippet" not in json.dumps(catalog)
-    analysis = compact_analysis({"rules": [rule], "outsideConfiguration": []})
-    assert "parameters" not in analysis["rules"][0]
-    assert compact_analysis(analysis) == analysis
-    observations = compact_observations({"clientCalls": {"101": [source] * 3}, "numericIdReferences": {}, "encodingSource": [source]})
-    assert compact_observations(observations) == observations
-    assert len(observations["clientCalls"]["101"]) == 1

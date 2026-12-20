@@ -87,7 +87,12 @@ def test_preset_changes_mapped_gate_and_disables_optional_behavior(optional_valu
     features = {"26.1218.91558": [
         {"section": "feature_gates", "id": UPDATE_REQUIRED_GATE, "feature": "update_required"},
     ]}
-    result = apply_version_preset(config, "26.1218.91558", None, features, {"update_required": False})
+    result = apply_version_preset(config, "26.1218.91558", features, {
+        "cloud": {"groups": [{
+            "id": "updates", "items": [{"feature": "update_required", "value": False}],
+        }]},
+        "local": {"groups": []},
+    })
     assert result["feature_gates"] == {
         UPDATE_REQUIRED_GATE: {"name": UPDATE_REQUIRED_GATE, "value": False},
         "101": {"name": "ads_enabled", "value": False},

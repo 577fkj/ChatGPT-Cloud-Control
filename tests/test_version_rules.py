@@ -26,9 +26,9 @@ def test_migration_preserves_global_overrides_and_requests(tmp_path):
     app = create_app(tmp_path)
     with TestClient(app) as client:
         profiles = app.state.store.get("versionConfigs")
-        profile = next(row for row in profiles if row["version"] == "26.1212.5555")
-        assert len([row for row in profiles if row["version"] == "26.1212.5555"]) == 1
-        assert profile["version"] == "26.1212.5555"
+        profile = next(row for row in profiles if row["version"] == "26.1218.91558")
+        assert len([row for row in profiles if row["version"] == "26.1218.91558"]) == 1
+        assert profile["version"] == "26.1218.91558"
         assert profile["config"] == CONFIG
         assert profile["overrides"][0]["value"] is True
         result = client.post("/v1/initialize", json=REQUEST)
@@ -37,17 +37,17 @@ def test_migration_preserves_global_overrides_and_requests(tmp_path):
         assert app.state.store.request(request_id)["response"] == CONFIG
     second = create_app(tmp_path)
     assert len([row for row in second.state.store.get("versionConfigs", [])
-                if row["version"] == "26.1212.5555"]) == 1
+                if row["version"] == "26.1218.91558"]) == 1
     second.state.store.db.close()
 
 
 def test_migration_preserves_existing_exact_version_configuration(tmp_path):
     store = Store(tmp_path)
     store.set("config", CONFIG)
-    existing = {"id": "existing", "name": "Existing", "version": "26.1212.5555.0", "enabled": True,
+    existing = {"id": "existing", "name": "Existing", "version": "26.1218.91558.0", "enabled": True,
                 "revision": 4, "minVersion": "", "maxVersion": "", "config": CONFIG}
     store.set("versionConfigs", [existing])
-    store.migrate_version_rules("26.1212.5555")
+    store.migrate_version_rules("26.1218.91558")
     profiles = store.get("versionConfigs")
     assert profiles[0] == existing
     assert profiles[1]["enabled"] is False
@@ -99,11 +99,9 @@ def test_scoped_overrides_filtering_and_restore_are_isolated(service):
     app, client, _ = service
     first = add_profile(client, version="26.10")
     second = add_profile(client, version="26.11")
-    app.state.store.set("catalog", {"schemaVersion": 1, "version": "test", "rules": [
-        {"section": "feature_gates", "id": "101", "confidence": "source", "title": "Feature"}]})
-    args = {"profileId": first["id"], "parsed": True, "limit": 1}
+    args = {"profileId": first["id"], "limit": 1}
     page = client.get("/api/rules", params=args).json()
-    assert page["total"] == 1 and page["items"][0]["id"] == "101"
+    assert page["total"] == 2 and page["items"][0]["id"] == "101"
     edit = {"profileId": first["id"], "revision": page["revision"], "section": "feature_gates", "id": "101", "path": [], "value": True}
     client.put("/api/overrides", json=edit).raise_for_status()
     assert client.put("/api/overrides", json=edit).status_code == 409

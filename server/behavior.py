@@ -55,10 +55,11 @@ def behavior_description(name):
     return ""
 
 
-def apply_behavior_policy(config, catalog=None, enable_development=False):
+def apply_behavior_policy(config, rules=(), enable_development=False, managed_rules=()):
     result = copy.deepcopy(config)
-    metadata = {(row["section"], row["id"]): row for row in (catalog or {}).get("rules", [])}
-    for row in (catalog or {}).get("rules", []):
+    managed_rules = set(managed_rules)
+    metadata = {(row["section"], row["id"]): row for row in rules}
+    for row in rules:
         if row.get("name"):
             metadata.setdefault((row["section"], row["name"]), row)
 
@@ -85,6 +86,8 @@ def apply_behavior_policy(config, catalog=None, enable_development=False):
 
     for section in SECTIONS:
         for rule_id, row in result.get(section, {}).items():
+            if (section, rule_id) in managed_rules:
+                continue
             info = metadata.get((section, rule_id), {})
             names = names_for(section, rule_id, row)
             if section == "feature_gates" and type(info.get("defaultEnabled")) is bool:
