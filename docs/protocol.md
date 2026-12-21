@@ -10,7 +10,7 @@
 
 ## 预设分组
 
-`rules/presets.json` 保存内置云端分组，并从 GitHub 仓库的 `rules/presets.json` 更新。用户创建的本地分组保存在服务端 SQLite 中，可按 JSON 文件导入和导出。
+`rules/presets.json` 保存内置云端分组。云端分组和版本规则分别从 GitHub 仓库的 `rules/presets.json`、`rules/versions/` 更新并保存在 SQLite 中，重启后继续使用。后台设置支持强制同步，版本号相同也可重新拉取。用户创建的本地分组保存在服务端 SQLite 中，可按 JSON 文件导入和导出。
 
 分组条目通过版本规则的 `feature` 关联功能；未填写时使用 `rule:<section>:<id>`。版本配置的云控规则表支持多选条目，并可创建本地分组或将条目加入已有分组。云端和本地分组都支持整体启停，组内条目也可单独启停。
 

@@ -21,7 +21,7 @@ from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
 from .rules import rule_rows
 from .store import Store
-from .upstream import github_presets, passthrough, replay, validate_network
+from .upstream import github_rules, passthrough, replay, validate_network
 from .versions import (
     client_version,
     parse_version,
@@ -42,6 +42,9 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     certificates = ensure_certificates(data_dir / "certificates")
     version_features = load_version_features(ROOT / "rules" / "versions")
     builtin_presets = load_preset_document(ROOT / "rules" / "presets.json", version_features)
+    stored_version_features = store.get("versionFeatures")
+    if stored_version_features is not None:
+        version_features = stored_version_features
     if store.get("cloudPresets") is None:
         store.set("cloudPresets", builtin_presets)
     if store.get("localPresets") is None:
@@ -54,17 +57,21 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     sessions, attempts, pending_review = {}, {}, {}
     preset_cache = {}
 
-    async def check_rules(apply=False):
+    async def check_rules(apply=False, force=False):
+        nonlocal version_features, default_version, default_rules
         settings = store.get("network")
-        remote_presets = await github_presets(settings, version_features, builtin_presets)
+        remote_presets, remote_versions = await github_rules(settings, version_features, builtin_presets, force)
         current_presets = store.get("cloudPresets", builtin_presets)
         status = {"checkedAt": time.time(), "currentVersion": current_presets["version"],
                   "remoteVersion": remote_presets["version"],
                   "presetVersion": current_presets["version"],
                   "remotePresetVersion": remote_presets["version"],
-                  "available": remote_presets["version"] != current_presets["version"], "error": None}
-        if apply:
-            store.set_preset_groups("cloud", remote_presets)
+                  "available": remote_presets != current_presets or remote_versions != version_features, "error": None}
+        if apply or force:
+            store.set_preset_groups("cloud", remote_presets, remote_versions)
+            version_features = remote_versions
+            default_version = max(version_features, key=version_order)
+            default_rules = version_features[default_version]
             status.update(currentVersion=remote_presets["version"], presetVersion=remote_presets["version"], available=False)
         store.set("ruleUpdate", status)
         return status
@@ -846,8 +853,10 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     @app.post("/api/presets/check-update")
     async def check_update(request: Request):
         value = await payload(request)
+        if "force" in value and type(value["force"]) is not bool:
+            raise ValueError("强制同步必须为布尔值")
         try:
-            return await check_rules(apply=value.get("apply") is True)
+            return await check_rules(apply=value.get("apply") is True, force=value.get("force") is True)
         except (ValueError, httpx.HTTPError, OSError) as error:
             detail = network_failure_details(error, method="GET", url="https://api.github.com", settings=store.get("network"))
             store.set("ruleUpdate", {"checkedAt": time.time(), "error": format_network_failure(detail)})

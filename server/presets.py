@@ -126,9 +126,15 @@ def preset_group_summary(
 
 
 def load_version_features(directory):
+    return validate_version_features(
+        json.loads(path.read_text(encoding="utf-8-sig"))
+        for path in sorted(Path(directory).glob("*.json"))
+    )
+
+
+def validate_version_features(documents):
     versions = {}
-    for path in sorted(Path(directory).glob("*.json")):
-        document = json.loads(path.read_text(encoding="utf-8-sig"))
+    for document in documents:
         if not isinstance(document, dict) or document.get("schemaVersion") != 4:
             raise ValueError("版本配置文件需要 schemaVersion: 4")
         version, rules = document.get("version"), document.get("rules")

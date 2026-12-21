@@ -81,21 +81,21 @@ async function save() {
     busyAction.value = "";
   }
 }
-async function check(apply: boolean) {
+async function check(apply: boolean, force = false) {
   if (busy.value) return;
-  busyAction.value = apply ? "update" : "check";
+  busyAction.value = force ? "sync" : apply ? "update" : "check";
   busy.value = true;
   try {
     await saveSettings();
     update.value = await api(
       "post",
       "presets/check-update",
-      { apply },
+      { apply, force },
       { silent: true }
     );
-    if (apply) {
+    if (apply || force) {
       version.value = update.value.presetVersion;
-      ElMessage.success("预设已更新");
+      ElMessage.success(force ? "配置已同步" : "配置已更新");
     }
   } catch (error) {
     update.value = {
@@ -129,7 +129,7 @@ onMounted(() => load().catch(() => {}));
       <el-form-item label="记录并改写 Web 请求">
         <el-switch v-model="form.processWebRequests" />
       </el-form-item>
-      <el-divider content-position="left">GitHub 预设</el-divider>
+      <el-divider content-position="left">GitHub 配置</el-divider>
       <el-form-item label="仓库"
         ><el-input v-model="form.githubRepo" placeholder="owner/repo"
       /></el-form-item>
@@ -168,7 +168,12 @@ onMounted(() => load().catch(() => {}));
           v-if="update.available"
           :loading="busyAction === 'update'"
           @click="check(true)"
-          >更新预设</el-button
+          >更新配置</el-button
+        ><el-button
+          :loading="busyAction === 'sync'"
+          :disabled="!form.githubRepo"
+          @click="check(true, true)"
+          >强制同步</el-button
         >
       </div>
     </el-form>

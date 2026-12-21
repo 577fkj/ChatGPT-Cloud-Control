@@ -88,10 +88,12 @@ class Store:
         if len(kept) != len(profiles):
             self.set("versionConfigs", kept)
 
-    def set_preset_groups(self, source, document):
+    def set_preset_groups(self, source, document, version_features=None):
         key = "cloudPresets" if source == "cloud" else "localPresets"
         with self.db:
             self._write(key, document)
+            if source == "cloud" and version_features is not None:
+                self._write("versionFeatures", version_features)
             self._write("presetRevision", self.get("presetRevision", 0) + 1)
 
     def set_preset_group_state(self, source, group_id, state):

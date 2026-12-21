@@ -703,12 +703,80 @@ def test_github_update_validation_and_apply(service, monkeypatch):
         return actual_client(transport=httpx.MockTransport(handler), **kwargs)
     monkeypatch.setattr(upstream.httpx, "AsyncClient", factory)
     assert client.put("/api/settings", json={"githubRepo": "owner/repo", "githubBranch": "main", "proxy": "", "upstreamIp": ""}).status_code == 200
-    assert client.post("/api/presets/check-update", json={}).json()["available"] is True
-    updated = client.post("/api/presets/check-update", json={"apply": True}).json()
+    checked = client.post("/api/presets/check-update", json={})
+    assert checked.status_code == 200, checked.text
+    assert checked.json()["available"] is True
+    response = client.post("/api/presets/check-update", json={"apply": True})
+    assert response.status_code == 200, response.text
+    updated = response.json()
     assert updated["currentVersion"] == "next-presets"
     assert updated["presetVersion"] == "next-presets"
     assert app.state.store.get("cloudPresets")["version"] == "next-presets"
     assert client.put("/api/settings", json={"githubBranch": "../secret"}).status_code == 400
+
+
+def test_force_sync_updates_same_version_rules_and_preserves_validated_storage(service, tmp_path, monkeypatch):
+    app, client, _ = service
+    remote_presets = {"schemaVersion": 1, "version": app.state.store.get("cloudPresets")["version"], "groups": []}
+    remote_version = {"schemaVersion": 4, "version": "26.12", "rules": [
+        {"section": "feature_gates", "id": "101", "feature": "remote-feature", "name": "Remote rule"},
+    ]}
+    seen = []
+    actual_client = httpx.AsyncClient
+
+    def handler(request):
+        seen.append(request)
+        if request.url.path.endswith("/presets.json"):
+            return httpx.Response(200, json=remote_presets)
+        if request.url.path.endswith("/rules/versions"):
+            return httpx.Response(200, json=[{"type": "file", "name": "26.12.json"}])
+        if request.url.path.endswith("/rules/versions/26.12.json"):
+            return httpx.Response(200, json=remote_version)
+        return httpx.Response(404)
+
+    def factory(**kwargs):
+        kwargs.pop("proxy", None)
+        return actual_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(upstream.httpx, "AsyncClient", factory)
+    client.put("/api/settings", json={"githubRepo": "owner/repo", "proxy": "", "upstreamIp": ""}).raise_for_status()
+
+    response = client.post("/api/presets/check-update", json={"apply": False})
+    assert response.status_code == 200, response.text
+    checked = response.json()
+    assert checked["remoteVersion"] == remote_presets["version"]
+    assert checked["available"] is True
+
+    synced = client.post("/api/presets/check-update", json={"force": True}).json()
+    expected_rules = {"26.12": [{
+        "section": "feature_gates", "id": "101", "feature": "remote-feature", "name": "Remote rule",
+    }]}
+    assert synced["presetVersion"] == remote_presets["version"]
+    assert synced["available"] is False
+    assert app.state.store.get("cloudPresets") == remote_presets
+    assert app.state.store.get("versionFeatures") == expected_rules
+    row = client.get("/api/rules", params={"profileId": "default", "section": "feature_gates"}).json()["items"][0]
+    assert row["id"] == "101"
+    assert row["name"] == "Remote rule"
+    assert all(request.headers["cache-control"] == "no-cache" for request in seen[-3:])
+    assert all(request.url.params["ref"] == "main" for request in seen)
+
+    restarted = create_app(tmp_path, fetch_missing_version=False)
+    with TestClient(restarted) as restarted_client:
+        password = restarted.state.store.get("admin_password")
+        token = restarted_client.post("/login", json={"username": "admin", "password": password}).json()["data"]["accessToken"]
+        rules = restarted_client.get("/api/rules", params={"profileId": "default", "section": "feature_gates"},
+                                     headers={"authorization": "Bearer " + token}).json()["items"]
+        assert restarted.state.store.get("versionFeatures") == expected_rules
+        assert rules[0]["name"] == "Remote rule"
+
+    stored_presets = app.state.store.get("cloudPresets")
+    stored_rules = app.state.store.get("versionFeatures")
+    remote_version["schemaVersion"] = 3
+    failed = client.post("/api/presets/check-update", json={"force": True})
+    assert failed.status_code == 502
+    assert app.state.store.get("cloudPresets") == stored_presets
+    assert app.state.store.get("versionFeatures") == stored_rules
 
 
 def test_github_update_uses_bundled_presets_when_remote_file_is_missing(service, monkeypatch):
@@ -729,8 +797,8 @@ def test_github_update_uses_bundled_presets_when_remote_file_is_missing(service,
     client.put("/api/settings", json={"githubRepo": "owner/repo", "proxy": "", "upstreamIp": ""}).raise_for_status()
     result = client.post("/api/presets/check-update", json={}).json()
     assert result["available"] is False
-    assert result["presetVersion"] == "1"
-    assert result["remotePresetVersion"] == "1"
+    assert result["presetVersion"] == "2"
+    assert result["remotePresetVersion"] == "2"
 
 
 def test_tls_validates_ca_and_hostname(service):

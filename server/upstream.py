@@ -10,7 +10,7 @@ import httpx
 
 from .protocol import validate_config, validate_upstream_url
 from .network_errors import NetworkDiagnostics, NetworkFailure
-from .presets import validate_preset_document
+from .presets import validate_preset_document, validate_version_features
 
 MAX_RESPONSE = 32 * 1024 * 1024
 
@@ -186,12 +186,14 @@ async def replay(record, settings):
     except (httpx.HTTPError, OSError, ValueError) as error:
         raise NetworkFailure(diagnostics.describe(error)) from error
 
-async def github_presets(settings, version_features, fallback=None):
+async def github_rules(settings, version_features, fallback=None, force=False):
     settings = validate_network(settings)
     if not settings["githubRepo"]:
         raise ValueError("请先设置 GitHub 仓库")
     url = f"https://api.github.com/repos/{settings['githubRepo']}/contents/rules/presets.json"
     headers = {"Accept": "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28"}
+    if force:
+        headers["Cache-Control"] = "no-cache"
     if settings["githubToken"]:
         headers["Authorization"] = "Bearer " + settings["githubToken"]
     diagnostics = NetworkDiagnostics("GET", url, settings)
@@ -201,9 +203,44 @@ async def github_presets(settings, version_features, fallback=None):
             result = await read_json(client, "GET", url, diagnostics=diagnostics,
                                      params={"ref": settings["githubBranch"]}, headers=headers,
                                      extensions={"trace": diagnostics.trace})
+            diagnostics.url = url.rsplit("/", 1)[0] + "/versions"
+            diagnostics.stage, diagnostics.status_code = "request", None
+            try:
+                files = await read_json(client, "GET", diagnostics.url, diagnostics=diagnostics,
+                                        params={"ref": settings["githubBranch"]}, headers=headers,
+                                        extensions={"trace": diagnostics.trace})
+            except ValueError:
+                if diagnostics.status_code != 404 or force:
+                    raise
+                files = None
+            remote_versions = dict(version_features)
+            if files is not None:
+                diagnostics.stage = "validate"
+                if not isinstance(files, list):
+                    raise ValueError("GitHub 版本规则目录格式无效")
+                documents = []
+                for item in files:
+                    if not isinstance(item, dict):
+                        raise ValueError("GitHub 版本规则文件格式无效")
+                    name = item.get("name", "")
+                    if item.get("type") != "file" or not isinstance(name, str) or not name.endswith(".json"):
+                        continue
+                    if not re.fullmatch(r"[A-Za-z0-9_.-]+\.json", name):
+                        raise ValueError("GitHub 版本规则文件名无效")
+                    diagnostics.url = url.rsplit("/", 1)[0] + "/versions/" + name
+                    diagnostics.stage, diagnostics.status_code = "request", None
+                    document = await read_json(client, "GET", diagnostics.url, diagnostics=diagnostics,
+                                               params={"ref": settings["githubBranch"]}, headers=headers,
+                                               extensions={"trace": diagnostics.trace})
+                    documents.append(document)
+                diagnostics.stage = "validate"
+                if not documents:
+                    raise ValueError("GitHub 版本规则目录没有 JSON 文件")
+                remote_versions = validate_version_features(documents)
         diagnostics.stage = "validate"
-        return validate_preset_document(result, version_features)
+        diagnostics.status_code = None
+        return validate_preset_document(result, remote_versions), remote_versions
     except (httpx.HTTPError, OSError, ValueError) as error:
-        if diagnostics.status_code == 404 and fallback is not None:
-            return fallback
+        if diagnostics.status_code == 404 and diagnostics.url == url and fallback is not None and not force:
+            return fallback, version_features
         raise NetworkFailure(diagnostics.describe(error)) from error
