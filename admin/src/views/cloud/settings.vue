@@ -11,7 +11,8 @@ const form = reactive<Network>({
   upstreamIp: "",
   githubRepo: "577fkj/ChatGPT-Cloud-Control",
   githubBranch: "main",
-  matchPatch: true
+  matchPatch: true,
+  processWebRequests: true
 });
 const update = ref<any>({});
 const version = ref("");
@@ -124,6 +125,9 @@ onMounted(() => load().catch(() => {}));
       /></el-form-item>
       <el-form-item label="匹配小版本（patch）">
         <el-switch v-model="form.matchPatch" />
+      </el-form-item>
+      <el-form-item label="记录并改写 Web 请求">
+        <el-switch v-model="form.processWebRequests" />
       </el-form-item>
       <el-divider content-position="left">GitHub 预设</el-divider>
       <el-form-item label="仓库"

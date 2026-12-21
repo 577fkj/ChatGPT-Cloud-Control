@@ -33,6 +33,7 @@ export type Network = {
   githubRepo: string;
   githubBranch: string;
   matchPatch: boolean;
+  processWebRequests: boolean;
   githubTokenSet?: boolean;
 };
 export type JsonRule = {

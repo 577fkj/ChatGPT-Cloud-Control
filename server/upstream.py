@@ -22,6 +22,9 @@ def validate_network(settings):
     match_patch = settings.get("matchPatch", True)
     if type(match_patch) is not bool:
         raise ValueError("matchPatch 必须为布尔值")
+    process_web_requests = settings.get("processWebRequests", True)
+    if type(process_web_requests) is not bool:
+        raise ValueError("processWebRequests 必须为布尔值")
     proxy = settings.get("proxy", "").strip()
     if proxy:
         parsed = urlsplit(proxy)
@@ -42,7 +45,73 @@ def validate_network(settings):
     if len(token) > 512 or any(character.isspace() for character in token):
         raise ValueError("GitHub Token 格式无效")
     return {"proxy": proxy, "upstreamIp": address, "githubRepo": repo,
-            "githubBranch": branch, "githubToken": token, "matchPatch": match_patch}
+            "githubBranch": branch, "githubToken": token, "matchPatch": match_patch,
+            "processWebRequests": process_web_requests}
+
+
+async def passthrough(url, headers, body, settings):
+    settings = validate_network(settings)
+    proxy = settings["proxy"] or None
+    blocked = {"connection", "content-length", "host", "keep-alive", "proxy-authenticate",
+               "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"}
+    connection_tokens = {token.strip().lower() for key, value in headers.items() if key.lower() == "connection"
+                         for token in value.split(",") if token.strip()}
+    forwarded_headers = {key: value for key, value in headers.items()
+                         if key.lower() not in blocked and key.lower() not in connection_tokens}
+    url = validate_upstream_url(url)
+    secrets = [value for key, value in forwarded_headers.items()
+               if key.lower() in ("authorization", "cookie") or key.lower().startswith("statsig-")]
+    secrets.extend(value.removeprefix("Bearer ") for key, value in forwarded_headers.items()
+                   if key.lower() == "authorization")
+    diagnostics = NetworkDiagnostics("POST", url, settings, secrets)
+    try:
+        async with httpx.AsyncClient(proxy=proxy, trust_env=False, timeout=30, follow_redirects=False,
+                                     verify=ssl.create_default_context()) as client:
+            address = settings["upstreamIp"]
+            if not proxy and not address:
+                diagnostics.stage = "dns"
+                addresses = socket.getaddrinfo("ab.chatgpt.com", 443, type=socket.SOCK_STREAM)
+                if any(not ipaddress.ip_address(row[4][0]).is_global for row in addresses):
+                    diagnostics.url, diagnostics.method = "https://dns.google/resolve", "GET"
+                    dns = await read_json(client, "GET", diagnostics.url, diagnostics=diagnostics,
+                                          params={"name": "ab.chatgpt.com", "type": "A"},
+                                          extensions={"trace": diagnostics.trace})
+                    address = next((row["data"] for row in dns.get("Answer", [])
+                                    if row["type"] == 1 and ipaddress.ip_address(row["data"]).is_global), "")
+                    if not address:
+                        raise ValueError("无法解析公网地址，请设置代理或上游 IP")
+            extensions = {"trace": diagnostics.trace}
+            if address and not proxy:
+                parts = urlsplit(url)
+                url = urlunsplit((parts.scheme, f"[{address}]" if ":" in address else address,
+                                  parts.path, parts.query, ""))
+                forwarded_headers["host"] = "ab.chatgpt.com"
+                extensions["sni_hostname"] = "ab.chatgpt.com"
+            diagnostics.url, diagnostics.method, diagnostics.stage = url, "POST", "request"
+            request = client.build_request("POST", url, content=body, headers=forwarded_headers,
+                                           extensions=extensions)
+            response = await client.send(request, stream=True)
+            try:
+                if response.is_stream_consumed:
+                    content = response.content
+                else:
+                    chunks, size = [], 0
+                    async for chunk in response.aiter_raw():
+                        size += len(chunk)
+                        if size > MAX_RESPONSE:
+                            raise ValueError("上游响应超过 32 MiB")
+                        chunks.append(chunk)
+                    content = b"".join(chunks)
+                response_connection_tokens = {token.strip().lower() for key, value in response.headers.items()
+                                              if key.lower() == "connection"
+                                              for token in value.split(",") if token.strip()}
+                response_headers = {key: value for key, value in response.headers.items()
+                                    if key.lower() not in blocked and key.lower() not in response_connection_tokens}
+                return response.status_code, response_headers, content
+            finally:
+                await response.aclose()
+    except (httpx.HTTPError, OSError, ValueError) as error:
+        raise NetworkFailure(diagnostics.describe(error)) from error
 
 
 async def read_json(client, method, url, diagnostics=None, **kwargs):

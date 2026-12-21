@@ -16,12 +16,12 @@ from .certificates import ensure_certificates, regenerate_certificates
 from .comparison import compare_config, select_config
 from .presets import (apply_version_preset, load_preset_document, load_version_features,
                       preset_group_summary, rules_for_config, validate_preset_document)
-from .network_errors import format_network_failure, network_failure_details
+from .network_errors import NetworkFailure, format_network_failure, network_failure_details
 from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
 from .rules import rule_rows
 from .store import Store
-from .upstream import github_presets, replay, validate_network
+from .upstream import github_presets, passthrough, replay, validate_network
 from .versions import (
     client_version,
     parse_version,
@@ -255,9 +255,26 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
     @app.post("/v1/initialize")
     async def initialize(request: Request):
         raw = await body(request)
+        settings = store.get("network")
+        web_request = bool(
+            request.headers.get("origin") or request.headers.get("referer") or
+            any(key.startswith("sec-fetch-") for key in request.headers)
+        )
+        if not settings.get("processWebRequests", True) and web_request:
+            try:
+                decoded_for_client, _ = decode_request(raw, request.headers.get("content-encoding", ""))
+            except (ValueError, UnicodeError):
+                decoded_for_client = {}
+            custom = decoded_for_client.get("user", {}).get("custom", {})
+            if custom.get("codex_window_type") != "electron":
+                url = "https://ab.chatgpt.com/v1/initialize" + (f"?{request.url.query}" if request.url.query else "")
+                try:
+                    status, headers, content = await passthrough(url, dict(request.headers), raw, settings)
+                except NetworkFailure as error:
+                    raise HTTPException(502, error.detail) from error
+                return Response(content, status_code=status, headers=headers)
         decoded, encoding = decode_request(raw, request.headers.get("content-encoding", ""))
         version = client_version(decoded)
-        settings = store.get("network")
         match_patch = settings.get("matchPatch", True)
         profiles = store.get("versionConfigs", [])
         profile = select_profile(profiles, version, match_patch)
@@ -812,7 +829,8 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
 
     def public_network(network):
         return {**{key: value for key, value in network.items() if key != "githubToken"},
-                "githubTokenSet": bool(network.get("githubToken"))}
+                "githubTokenSet": bool(network.get("githubToken")),
+                "processWebRequests": network.get("processWebRequests", True)}
 
     @app.put("/api/settings")
     async def set_settings(request: Request):

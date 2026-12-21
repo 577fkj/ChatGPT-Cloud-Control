@@ -80,6 +80,7 @@ def test_bundled_groups_apply_to_version_config(version):
     })
     assert validate_config(result) is result
     assert result["feature_gates"]["2533914996"]["value"] is False
+    assert result["feature_gates"]["codex-app-skydive"]["value"] is True
     assert result["feature_gates"]["2106641128"]["value"] is True
     assert result["feature_gates"]["2958834185"]["value"] is True
     assert result["dynamic_configs"]["202"]["value"] == {

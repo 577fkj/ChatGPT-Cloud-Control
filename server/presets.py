@@ -233,4 +233,7 @@ def apply_version_preset(config, version, version_features, presets, group_state
                     row = result.get(rule["section"], {}).get(rule["id"])
                     if row is not None:
                         row["value"] = copy.deepcopy(item["value"])
+                    elif rule["section"] == "feature_gates" and type(item["value"]) is bool:
+                        result[rule["section"]][rule["id"]] = {"name": rule.get("name") or rule["id"],
+                                                                       "rule_id": "default", "value": item["value"]}
     return result

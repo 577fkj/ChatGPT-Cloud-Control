@@ -9,6 +9,8 @@ import EpSetting from "~icons/ep/setting?raw";
 import EpSwitch from "~icons/ep/switch?raw";
 import EpKey from "~icons/ep/key?raw";
 import EpConnection from "~icons/ep/connection?raw";
+import EpOperation from "~icons/ep/operation?raw";
+import EpCollection from "~icons/ep/collection?raw";
 
 // https://icon-sets.iconify.design/ri/?keyword=ri
 import RiSearchLine from "~icons/ri/search-line?raw";
@@ -22,6 +24,8 @@ const icons = [
   ["ep/switch", EpSwitch],
   ["ep/key", EpKey],
   ["ep/connection", EpConnection],
+  ["ep/operation", EpOperation],
+  ["ep/collection", EpCollection],
   // Remix Icon: https://github.com/Remix-Design/RemixIcon
   ["ri/search-line", RiSearchLine],
   ["ri/information-line", RiInformationLine]

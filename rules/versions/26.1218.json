@@ -2,6 +2,7 @@
   "schemaVersion": 4,
   "version": "26.1218.91558",
   "rules": [
+    {"section": "feature_gates", "id": "codex-app-skydive", "feature": "codex-app-skydive", "name": "Skydive"},
     {"section": "feature_gates", "id": "131713", "feature": "", "name": ""},
     {"section": "feature_gates", "id": "505458", "feature": "", "name": ""},
     {"section": "feature_gates", "id": "12346831", "feature": "", "name": ""},

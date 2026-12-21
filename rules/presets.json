@@ -17,6 +17,7 @@
       "items": [
         { "feature": "isGpuTearingDebugEnabled", "value": true },
         { "feature": "debug_skydive_composer", "value": true },
+        { "feature": "codex-app-skydive", "value": true },
         { "feature": "experimental_features", "value": true },
         { "feature": "isComputerUseGateEnabled", "value": true }
       ]

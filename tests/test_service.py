@@ -318,6 +318,102 @@ def test_preset_groups_switch_individual_items_and_import_export(service):
     }).status_code == 400
 
 
+@pytest.mark.parametrize("version", ["26.1215.41732", "26.1218.91558"])
+def test_boolean_gate_preset_creates_missing_mapped_gate(service, version):
+    _, client, _ = service
+    raw = copy.deepcopy(CONFIG)
+    profile = client.post("/api/version-configs", json={
+        "name": "New client", "version": version, "preset": True, "config": raw,
+    })
+    profile.raise_for_status()
+    response = client.post("/v1/initialize", json={"user": {"appVersion": version}})
+    response.raise_for_status()
+    gate = response.json()["feature_gates"]["codex-app-skydive"]
+    assert gate["rule_id"] == "default"
+    assert gate["value"] is True
+
+
+def test_web_request_passthrough_skips_rewrite_and_recording(service, monkeypatch):
+    app, client, _ = service
+    seen = {}
+
+    async def send(url, headers, body, settings):
+        seen.update(url=url, headers=headers, body=body)
+        return 202, {"content-type": "text/plain"}, b"upstream-web-response"
+
+    monkeypatch.setattr("server.app.passthrough", send)
+    client.put("/api/settings", json={"processWebRequests": False, "proxy": "http://127.0.0.1:7890"}).raise_for_status()
+    body = b'{"user":{"appVersion":"26.1212.5555","custom":{"systemName":"Windows"}}}'
+    before = len(app.state.store.requests())
+    response = client.post(
+        "/v1/initialize?k=web&se=1",
+        content=body,
+        headers={
+            "content-type": "application/json",
+            "origin": "https://chatgpt.com",
+        },
+    )
+
+    assert response.status_code == 202
+    assert response.content == b"upstream-web-response"
+    assert seen["body"] == body
+    assert seen["url"] == "https://ab.chatgpt.com/v1/initialize?k=web&se=1"
+    assert seen["headers"]["origin"] == "https://chatgpt.com"
+    assert seen["headers"]["content-type"] == "application/json"
+    assert len(app.state.store.requests()) == before
+
+
+def test_web_request_processing_toggle_defaults_on_and_is_validated(service):
+    _, client, _ = service
+    settings = client.get("/api/settings").json()
+    assert settings["processWebRequests"] is True
+    assert client.put("/api/settings", json={"processWebRequests": False}).json()["processWebRequests"] is False
+    assert client.put("/api/settings", json={"processWebRequests": "false"}).status_code == 400
+
+
+def test_passthrough_preserves_upstream_status_headers_and_content(monkeypatch):
+    actual_client = httpx.AsyncClient
+    seen = {}
+
+    def handler(request):
+        seen["body"] = request.content
+        seen["headers"] = dict(request.headers)
+        return httpx.Response(418, content=b"upstream-body", headers={"x-upstream": "kept"})
+
+    def factory(**kwargs):
+        kwargs.pop("proxy", None)
+        return actual_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(upstream.httpx, "AsyncClient", factory)
+    body = b"raw-request-body"
+    status, headers, content = asyncio.run(upstream.passthrough(
+        "https://ab.chatgpt.com/v1/initialize?k=test",
+        {"content-type": "application/json", "origin": "https://chatgpt.com", "host": "local.test"},
+        body,
+        {"proxy": "", "upstreamIp": "8.8.8.8", "matchPatch": True},
+    ))
+    assert seen["body"] == body
+    assert seen["headers"]["origin"] == "https://chatgpt.com"
+    assert seen["headers"]["host"] == "ab.chatgpt.com"
+    assert status == 418
+    assert headers["x-upstream"] == "kept"
+    assert content == b"upstream-body"
+
+
+def test_disabled_web_processing_keeps_electron_request_on_cloud_path(service):
+    app, client, _ = service
+    client.put("/api/settings", json={"processWebRequests": False}).raise_for_status()
+    before = len(app.state.store.requests())
+    response = client.post(
+        "/v1/initialize",
+        json={"user": {"appVersion": "26.1212.5555", "custom": {"codex_window_type": "electron"}}},
+        headers={"origin": "https://chatgpt.com", "sec-fetch-site": "same-origin"},
+    )
+    response.raise_for_status()
+    assert response.json() == CONFIG
+    assert len(app.state.store.requests()) == before + 1
+
+
 @pytest.mark.parametrize("match_patch", [True, False])
 def test_older_client_receives_presets_for_stable_ids(service, match_patch):
     _, client, _ = service

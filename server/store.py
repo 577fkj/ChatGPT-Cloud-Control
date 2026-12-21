@@ -42,7 +42,8 @@ class Store:
             self.set("admin_password", secrets.token_urlsafe(18))
         if self.get("network") is None:
             self.set("network", {"proxy": "", "upstreamIp": "", "githubRepo": "577fkj/ChatGPT-Cloud-Control",
-                                 "githubBranch": "main", "githubToken": "", "matchPatch": True})
+                                 "githubBranch": "main", "githubToken": "", "matchPatch": True,
+                                 "processWebRequests": True})
         else:
             network = self.get("network")
             if "githubToken" not in network and not network.get("githubRepo"):
@@ -51,6 +52,9 @@ class Store:
             network.setdefault("matchPatch", True)
             if type(network["matchPatch"]) is not bool:
                 network["matchPatch"] = True
+            network.setdefault("processWebRequests", True)
+            if type(network["processWebRequests"]) is not bool:
+                network["processWebRequests"] = True
             network.pop("versionPreset", None)
             network.pop("fetchMissingVersionFromUpstream", None)
             self.set("network", network)
