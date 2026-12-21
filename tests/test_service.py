@@ -318,6 +318,31 @@ def test_preset_groups_switch_individual_items_and_import_export(service):
     }).status_code == 400
 
 
+@pytest.mark.parametrize("match_patch", [True, False])
+def test_older_client_receives_presets_for_stable_ids(service, match_patch):
+    _, client, _ = service
+    raw = copy.deepcopy(CONFIG)
+    raw["feature_gates"].update({
+        "3599582195": {"name": "3599582195", "value": False},
+        "4263582812": {"name": "4263582812", "value": True},
+        "2106641128": {"name": "2106641128", "value": False},
+    })
+    created = client.post("/api/version-configs", json={
+        "name": "Older client", "version": "26.1215.41732", "preset": True, "config": raw,
+    })
+    created.raise_for_status()
+    profile = created.json()
+    client.put("/api/settings", json={"matchPatch": match_patch}).raise_for_status()
+    response = client.post("/v1/initialize", json={"user": {"appVersion": profile["version"]}})
+    response.raise_for_status()
+    assert response.headers["X-AB-Config-Profile"] == profile["id"]
+    gates = response.json()["feature_gates"]
+    assert gates["3599582195"]["value"] is True
+    assert gates["4263582812"]["value"] is False
+    assert gates["2106641128"]["value"] is True
+    assert client.get(f"/api/version-configs/{profile['id']}").json()["config"] == raw
+
+
 def test_legacy_single_presets_are_discarded(tmp_path):
     store = Store(tmp_path)
     store.set("presets", {"ads": True})

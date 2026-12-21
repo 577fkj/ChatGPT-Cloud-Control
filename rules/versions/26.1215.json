@@ -1841,7 +1841,7 @@
     {
       "section": "feature_gates",
       "id": "3599582195",
-      "feature": "apiKeyModelDiscovery",
+      "feature": "api_key_model_discovery",
       "name": "API Key 模型发现"
     },
     {
@@ -2117,7 +2117,7 @@
     {
       "section": "feature_gates",
       "id": "403472035",
-      "feature": "appLifecycle",
+      "feature": "newAppLifecycleEnabled",
       "name": "应用生命周期管理"
     },
     {
@@ -2249,7 +2249,7 @@
     {
       "section": "feature_gates",
       "id": "4226282475",
-      "feature": "permissionRefresh",
+      "feature": "useAppServerPermissionDefault",
       "name": "会话权限刷新"
     },
     {
@@ -2285,7 +2285,7 @@
     {
       "section": "feature_gates",
       "id": "4263582812",
-      "feature": "useBackendAppcast",
+      "feature": "backend_appcast",
       "name": "服务端应用更新信息"
     },
     {
@@ -2807,7 +2807,7 @@
     {
       "section": "feature_gates",
       "id": "codex-app-serial-number",
-      "feature": "codex-app-serial-number",
+      "feature": "codex_app_serial_number",
       "name": "设备序列号读取"
     },
     {

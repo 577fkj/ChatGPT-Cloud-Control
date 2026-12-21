@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from server.presets import (apply_version_preset, load_preset_document, load_version_features,
-                            preset_group_summary, rules_for_version)
+                            preset_group_summary, rules_for_version, validate_preset_document)
 from server.protocol import apply_overrides, validate_config
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,6 +63,13 @@ def test_bundled_version_contains_full_inventory_and_unique_features():
     assert any(rule["feature"].startswith("rule:") for rule in rules)
     groups = cloud_document({VERSION: rules})["groups"]
     assert [group["name"] for group in groups] == ["禁用上报", "启用测试功能", "禁用更新", "禁用负优化"]
+    older = load_version_features(ROOT / "rules" / "versions")["26.1215.5372"]
+    older_by_id = {(rule["section"], rule["id"]): rule for rule in older}
+    assert all(
+        rule["feature"] == older_by_id[(rule["section"], rule["id"])]["feature"]
+        for rule in rules
+        if (rule["section"], rule["id"]) in older_by_id
+    )
 
 
 @pytest.mark.parametrize("version", [VERSION, VERSION + ".0"])
@@ -138,6 +145,38 @@ def test_manual_overrides_take_precedence_over_group_values():
     ])
     assert manual["feature_gates"]["665873859"]["value"] is True
     assert manual["dynamic_configs"]["202"]["value"]["telemetry_enabled"] is True
+
+
+@pytest.mark.parametrize("match_patch", [True, False])
+def test_older_version_presets_apply_to_existing_stable_ids(match_patch):
+    features = load_version_features(ROOT / "rules" / "versions")
+    original = {"feature_gates": {
+        "3599582195": {"name": "3599582195", "value": False},
+        "4263582812": {"name": "4263582812", "value": True},
+        "2106641128": {"name": "2106641128", "value": False},
+    }, "dynamic_configs": {}, "layer_configs": {}}
+    result = apply_version_preset(original, "26.1215.41732", features, {
+        "cloud": cloud_document(features), "local": empty_document(),
+    }, match_patch=match_patch)
+    assert result["feature_gates"]["3599582195"]["value"] is True
+    assert result["feature_gates"]["4263582812"]["value"] is False
+    assert result["feature_gates"]["2106641128"]["value"] is True
+    assert original["feature_gates"]["3599582195"]["value"] is False
+    legacy = apply_version_preset(original, "26.1215.41732", features, {
+        "cloud": empty_document(),
+        "local": {"groups": [{"id": "local", "items": [
+            {"feature": "api_key_model_discovery", "value": True},
+            {"feature": "backend_appcast", "value": False},
+        ]}]},
+    }, match_patch=match_patch)
+    validate_preset_document({"schemaVersion": 1, "version": "legacy", "groups": [{
+        "id": "local", "name": "Local", "items": [
+            {"feature": "api_key_model_discovery", "value": True},
+            {"feature": "backend_appcast", "value": False},
+        ],
+    }]}, features)
+    assert legacy["feature_gates"]["3599582195"]["value"] is True
+    assert legacy["feature_gates"]["4263582812"]["value"] is False
 
 
 def test_version_files_validate_schema_and_unique_features(tmp_path):

@@ -63,10 +63,14 @@ def preset_group_summary(
 ):
     result = {"cloud": [], "local": []}
     metadata = {}
-    rules_by_version = {
-        version: {rule["feature"]: rule for rule in rules_for_version(version_features, version, match_patch)}
-        for version in (version_features or {})
-    }
+    rules_by_version = {}
+    for version in version_features or {}:
+        profile = select_profile(profiles, version, match_patch)
+        config = profile.get("config", {}) if profile else default_config or {}
+        rules_by_version[version] = {
+            rule["feature"]: rule
+            for rule in rules_for_config(config, version, version_features, match_patch)
+        }
     for version in sorted(rules_by_version, key=version_order, reverse=True):
         for rule in rules_by_version[version].values():
             metadata.setdefault(rule["feature"], rule)
@@ -181,9 +185,27 @@ def rules_for_version(version_features, version, match_patch=True):
     return version_features[nearest]
 
 
+def rules_for_config(config, version, version_features, match_patch=True):
+    selected = rules_for_version(version_features, version, match_patch)
+    rules = {(rule["section"], rule["id"]): rule for rule in selected}
+    matched = {
+        rule["feature"] for rule in selected
+        if rule["id"] in config.get(rule["section"], {})
+    }
+    if version:
+        for candidate in sorted(version_features, key=version_order, reverse=True):
+            for rule in version_features[candidate]:
+                identity = (rule["section"], rule["id"])
+                if (identity not in rules and rule["feature"] not in matched and
+                        rule["id"] in config.get(rule["section"], {})):
+                    rules[identity] = rule
+                    matched.add(rule["feature"])
+    return list(rules.values())
+
+
 def apply_version_preset(config, version, version_features, presets, group_state=None, match_patch=True):
     group_state = group_state or {}
-    rules = rules_for_version(version_features, version, match_patch)
+    rules = rules_for_config(config, version, version_features, match_patch)
     metadata = [{
         "section": rule["section"], "id": rule["id"], "name": rule.get("name", ""),
         "title": rule.get("name", ""), "featureKeys": [rule["feature"]],

@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from .certificates import ensure_certificates, regenerate_certificates
 from .comparison import compare_config, select_config
 from .presets import (apply_version_preset, load_preset_document, load_version_features,
-                      preset_group_summary, rules_for_version, validate_preset_document)
+                      preset_group_summary, rules_for_config, validate_preset_document)
 from .network_errors import format_network_failure, network_failure_details
 from .field_docs import config_descriptions, field_descriptions
 from .protocol import MAX_BODY, SECTIONS, apply_overrides, decode_request, export_har, validate_config, validate_override
@@ -109,7 +109,7 @@ def create_app(data_dir: Path = ROOT / "data", fetch_missing_version=True):
 
     def profile_rules(profile):
         return (
-            rules_for_version(version_features, profile.get("version"), patch_matching()) or default_rules
+            rules_for_config(profile["config"], profile.get("version"), version_features, patch_matching()) or default_rules
             if profile else default_rules
         )
 
